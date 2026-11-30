@@ -72,6 +72,7 @@ import {
   Loading,
   Offline,
   PermissionDenied,
+  TextField,
   Title,
 } from '../components/ui';
 import {IconexIcon, type IconexIconName} from '../components/IconexIcon';
@@ -201,6 +202,7 @@ export function PollScreen({
     status: 'idle',
   });
   const [missingReminderConfirmVisible, setMissingReminderConfirmVisible] = useState(false);
+  const [missingReminderMessage, setMissingReminderMessage] = useState('');
   const currentPollId = useRef<number | null>(selectedPollId);
   const detailEpoch = useRef(0);
   const optionAddOperation = useRef({id: 0, inFlight: false});
@@ -590,6 +592,7 @@ export function PollScreen({
       }
 
       setMissingReminderState({status: 'ready', members});
+      setMissingReminderMessage('');
       setMissingReminderConfirmVisible(true);
     } catch (error) {
       const apiError = toApiError(error, '투표 미응답자를 불러오지 못했습니다.');
@@ -610,6 +613,7 @@ export function PollScreen({
     if (
       !activeDetail ||
       !canSendMissingReminder ||
+      missingReminderMessage.trim().length > 240 ||
       missingReminderState.status !== 'ready' ||
       missingReminderOperation.current.inFlight
     ) return;
@@ -645,7 +649,7 @@ export function PollScreen({
         targetWeekStartDate: null,
         targetId: pollId,
         title: '투표 응답 알림',
-        body: `${pollTitle} 투표에 응답해 주세요.`,
+        body: missingReminderMessage.trim() || `${pollTitle} 투표에 응답해 주세요.`,
       });
       if (
         missingReminderOperation.current.id !== operationId ||
@@ -1171,6 +1175,7 @@ export function PollScreen({
           busy={missingReminderState.status === 'sending'}
           cancelAccessibilityLabel="투표 미응답자 알림 취소"
           confirmAccessibilityLabel="투표 미응답자 알림 보내기 확인"
+          confirmDisabled={missingReminderMessage.trim().length > 240}
           confirmLabel="알림 보내기"
           confirmVariant="primary"
           message={
@@ -1185,8 +1190,19 @@ export function PollScreen({
           }}
           onConfirm={confirmMissingReminder}
           title="미응답자에게 알림을 보낼까요?"
-          visible={missingReminderConfirmVisible}
-        />
+          visible={missingReminderConfirmVisible}>
+          {missingReminderConfirmVisible ? (
+            <TextField
+              accessibilityLabel="투표 미응답자 알림 메시지"
+              editable={missingReminderState.status !== 'sending'}
+              error={missingReminderMessage.trim().length > 240 ? '본문은 240자 이내로 입력해 주세요.' : undefined}
+              label="알림 메시지 (선택)"
+              onChangeText={setMissingReminderMessage}
+              placeholder={'비워 두면 기본 문구로 발송합니다.'}
+              value={missingReminderMessage}
+            />
+          ) : null}
+        </DutyConfirmSheet>
       </KeyboardAvoidingView>
     );
   }
