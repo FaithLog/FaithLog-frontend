@@ -87,7 +87,7 @@ describe('companion page flows', () => {
     await render('missions');
     const collect = button('완료한 미션 보상 모두 받기');
     await act(async () => {collect.props.onPress(); collect.props.onPress();});
-    expect(text()).toContain('1,210');
+    expect(text()).toContain('1,250');
     expect(button('출석 수령 완료').props.disabled).toBe(true);
     expect(button('큐티 하러 가기')).toBeDefined();
     expect(button('말씀 읽기 하러 가기')).toBeDefined();
@@ -99,10 +99,10 @@ describe('companion page flows', () => {
     const activity = vi.fn();
     await render('missions', activity);
     await press('출석 보상 받기');
-    expect(text()).toContain('1,210');
+    expect(text()).toContain('1,250');
     expect(button('출석 수령 완료').props.disabled).toBe(true);
     await press('기도 하러 가기'); expect(activity).toHaveBeenCalledWith('calendar',expect.any(String));
-    await press('뽑기 화면 이동'); expect(text()).toContain('1,210');
+    await press('뽑기 화면 이동'); expect(text()).toContain('1,250');
     await press('미션 화면 이동'); expect(button('출석 수령 완료').props.disabled).toBe(true);
     await press('월간 미션 보기');
     expect(button('월간 벌금 없음 보상 받기').props.disabled).toBe(true);

@@ -25,8 +25,8 @@ describe('companion preview economy', () => {
     expect(companionReducer(replaced, {type:'replace',outgoingId:'hope-rabbit:base',incomingId:'jonah-whale:unique'})).toBe(replaced);
   });
 
-  it('keeps agreed mission rewards at 100/330/2500 and 100 points per draw', () => {
-    for (const [period, total] of [['daily', 100], ['weekly', 330], ['monthly', 2500]] as const) {
+  it('keeps agreed mission rewards at 250/700/2500 and 100 points per draw', () => {
+    for (const [period, total] of [['daily', 250], ['weekly', 700], ['monthly', 2500]] as const) {
       expect(MISSIONS.filter(m => m.period === period).reduce((sum, m) => sum + m.points, 0)).toBe(total);
     }
     const state = createCompanionDemoState();
@@ -48,11 +48,11 @@ describe('companion preview economy', () => {
     const state = createCompanionDemoState();
     const action = {type: 'claim', missionId: 'attendance', periodKey: '2026-11-10', status: 'ready'} as const;
     const next = companionReducer(state, action);
-    expect(next.points).toBe(state.points + 10);
+    expect(next.points).toBe(state.points + 50);
     expect(companionReducer(next, action)).toBe(next);
     expect(companionReducer(next, {...action, status: 'incomplete', periodKey: 'next'})).toBe(next);
     expect(companionReducer(next, {...action, status: 'settling', periodKey: 'next'})).toBe(next);
-    expect(companionReducer(next, {...action, periodKey: '2026-11-11'}).points).toBe(next.points + 10);
+    expect(companionReducer(next, {...action, periodKey: '2026-11-11'}).points).toBe(next.points + 50);
   });
   it('caps garden at five, rejects unowned designs and allows removing and replacing a friend', () => {
     const state = createCompanionDemoState();

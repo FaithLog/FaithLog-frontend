@@ -16,14 +16,14 @@ export const DEMO_SELL_PRICES: Readonly<Record<BibleFriendRarity, number>> = {
   COMMON: 10, UNCOMMON: 15, RARE: 25, EPIC: 40, UNIQUE: 50, MIRACLE: 1000000,
 };
 export const MISSIONS: readonly MissionDefinition[] = [
-  {id: 'attendance', period: 'daily', label: '출석', points: 10, destination: null},
-  {id: 'quiet-time', period: 'daily', label: '큐티', points: 30, destination: 'calendar'},
-  {id: 'prayer', period: 'daily', label: '기도', points: 30, destination: 'calendar'},
-  {id: 'bible', period: 'daily', label: '말씀 읽기', points: 30, destination: 'calendar'},
-  {id: 'submission', period: 'weekly', label: '경건 체크 제출', points: 120, destination: 'devotion'},
-  {id: 'vote', period: 'weekly', label: '투표 참여', points: 60, destination: 'polls'},
-  {id: 'weekly-no-penalty', period: 'weekly', label: '전주 벌금 없음', points: 100, destination: null},
-  {id: 'weekly-prayer-topic', period: 'weekly', label: '기도제목 작성', points: 50, destination: 'prayers'},
+  {id: 'attendance', period: 'daily', label: '출석', points: 50, destination: null},
+  {id: 'quiet-time', period: 'daily', label: '큐티', points: 50, destination: 'calendar'},
+  {id: 'prayer', period: 'daily', label: '기도', points: 50, destination: 'calendar'},
+  {id: 'bible', period: 'daily', label: '말씀 읽기', points: 100, destination: 'calendar'},
+  {id: 'submission', period: 'weekly', label: '경건 체크 제출', points: 200, destination: 'devotion'},
+  {id: 'vote', period: 'weekly', label: '투표 참여', points: 100, destination: 'polls'},
+  {id: 'weekly-no-penalty', period: 'weekly', label: '전주 벌금 없음', points: 300, destination: null},
+  {id: 'weekly-prayer-topic', period: 'weekly', label: '기도제목 작성', points: 100, destination: 'prayers'},
   {id: 'monthly-no-penalty', period: 'monthly', label: '월간 벌금 없음', points: 2000, destination: null},
   {id: 'all-submissions', period: 'monthly', label: '경건 체크 모두 제출', points: 500, destination: null},
 ];
