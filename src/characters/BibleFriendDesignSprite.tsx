@@ -1,10 +1,11 @@
+import {WinterCompanionSprite} from './WinterCompanionSprite';
 import {LegendaryCatSprite} from './LegendaryCatSprite';
 import React from 'react';
 import {JesusMiracleSprite} from './JesusMiracleSprite';
 import { Image, Platform, Text, View } from 'react-native';
 
 import type { BibleFriendDesignId } from './bibleFriendDesignCatalog';
-import { BIBLE_FRIEND_DESIGN_CATALOG } from './bibleFriendDesignCatalog';
+import { BIBLE_FRIEND_DESIGN_CATALOG, isWinterCompanion } from './bibleFriendDesignCatalog';
 import { BIBLE_FRIEND_DESIGN_MOTION_ATLASES } from './bibleFriendDesignMotionAssets';
 import { getBibleFriendDesignMotionLayout } from './bibleFriendDesignMotionLayout';
 import { BIBLE_FRIEND_MOTION_FRAMES } from './bibleFriendMotionAssets';
@@ -35,6 +36,14 @@ export function BibleFriendDesignSprite({
   const label = accessibilityLabel ?? (silhouette ? `${design.name} · 미획득 실루엣` : design.name);
   const tintColor = silhouette ? '#000000' : undefined;
 
+  if (isWinterCompanion(designId)) {
+    return <View accessible accessibilityRole="image" accessibilityLabel={label}>
+      <WinterCompanionSprite designId={designId} motion={motion} elapsedMs={elapsedMs}
+        size={size} silhouette={silhouette} />
+    </View>;
+  }
+
+  if (design.friendId === 'winter-reindeer' || design.friendId === 'winter-owl') return null;
   if (design.friendId === 'legendary-cat') {
     return <View accessible accessibilityRole="image" accessibilityLabel={label}>
       <LegendaryCatSprite motion={motion} elapsed={elapsedMs} size={size} silhouette={silhouette} />

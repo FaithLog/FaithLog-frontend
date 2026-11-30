@@ -40,6 +40,9 @@ vi.mock('../characters/LegendaryCatSprite', async importOriginal => ({
   ...await importOriginal<typeof import('../characters/LegendaryCatSprite')>(),
   LegendaryCatSprite: (props: Record<string, unknown>) => React.createElement('CatSprite', props),
 }));
+vi.mock('../characters/WinterCompanionSprite', () => ({
+  WinterCompanionSprite: (props: Record<string, unknown>) => React.createElement('WinterSprite', props),
+}));
 vi.mock('../characters/BibleFriendDesignSprite', () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
 vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
 vi.mock('./FarmHudAssets', () => ({
@@ -51,6 +54,8 @@ vi.mock('../components/ui', () => ({Button: (props: Record<string, unknown>) => 
 import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
 import {CompanionDrawScene} from './CompanionDrawScene';
 import {CompanionGarden} from './CompanionGarden';
+import {GardenAnimal} from './GardenAnimal';
+import {createGardenAgent} from './gardenMotion';
 import {CompanionProvider,useCompanions} from './CompanionProvider';
 import {useCompanionMotion} from './useCompanionMotion';
 import {drawTimings} from './companionDrawMotion';
@@ -170,6 +175,21 @@ describe('companion motion lifecycle', () => {
     await advance(120);
     await act(async () => tap());
     expect(motion()).toBe('bow');
+  });
+
+  it.each(['winter-reindeer:unique', 'winter-owl:unique'] as const)('plays five different home reactions for %s', async designId => {
+    const agent = createGardenAgent({x: 0, y: 0}, 0, {width: 300, height: 208});
+    await act(async () => {
+      tree = create(<GardenAnimal designId={designId} name={designId} agent={agent} elapsed={0}
+        previewOnly enableCatReaction reduceMotion={false}
+        onGrab={vi.fn()} onMove={vi.fn()} onRelease={vi.fn()} onReact={vi.fn()} />);
+    });
+    const tap = tree!.root.findByType('Pressable' as React.ElementType).props.onPress;
+    for (const reaction of ['happy', 'greet', 'bow', 'stretch', 'sleep', 'happy']) {
+      await act(async () => tap());
+      expect(tree!.root.findByType('WinterSprite' as React.ElementType).props.reaction).toBe(reaction);
+      await advance(120);
+    }
   });
 
   it('offers a horizontal roster in management and retains the garden shop', async () => {

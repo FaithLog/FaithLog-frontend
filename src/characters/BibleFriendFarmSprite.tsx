@@ -29,7 +29,7 @@ export function BibleFriendFarmSprite({
 }: BibleFriendFarmSpriteProps) {
   const design = BIBLE_FRIEND_DESIGN_CATALOG.find(item => item.id === designId);
   if (!design) return null;
-  if (design.friendId === 'legendary-cat') {
+  if (design.friendId === 'legendary-cat' || design.friendId === 'winter-reindeer' || design.friendId === 'winter-owl') {
     return <BibleFriendDesignSprite {...friendProps} designId={designId} size={size} />;
   }
 

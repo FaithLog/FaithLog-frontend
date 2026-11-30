@@ -1,6 +1,8 @@
 import {
   BIBLE_FRIEND_DESIGN_CATALOG,
   LEGENDARY_CAT_ID,
+  isWinterCompanion,
+  WINTER_COMPANION_IDS,
   BIBLE_FRIEND_DESIGN_STYLES,
   type BibleFriendDesign,
   type BibleFriendDesignId,
@@ -43,7 +45,7 @@ export function createBibleFriendDrawPool(
   const entries = BIBLE_FRIEND_DESIGN_CATALOG
     .map(design => ({
       ...design,
-      weight: designWeights[design.id] ?? (design.styleId === 'miracle' || design.id === LEGENDARY_CAT_ID ? undefined : styleWeights[design.styleId]) ?? design.weight,
+      weight: designWeights[design.id] ?? (design.styleId === 'miracle' || design.id === LEGENDARY_CAT_ID || isWinterCompanion(design.id) ? undefined : styleWeights[design.styleId]) ?? design.weight,
     }))
     .filter(design => design.weight > 0);
   const totalWeight = entries.reduce((total, design) => total + design.weight, 0);
@@ -59,6 +61,20 @@ export function createBibleFriendDrawPool(
 }
 
 export const BIBLE_FRIEND_DEFAULT_DRAW_POOL = createBibleFriendDrawPool();
+const winterStartsAt = Date.parse('2026-12-01T00:00:00+09:00');
+const winterEndsAt = Date.parse('2027-03-01T00:00:00+09:00');
+const winterPool = createBibleFriendDrawPool({
+  designWeights: Object.fromEntries([
+    ...BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.id !== LEGENDARY_CAT_ID &&
+      design.styleId !== 'miracle' && !isWinterCompanion(design.id))
+      .map(design => [design.id, design.weight / 9899 * 9699]),
+    ...WINTER_COMPANION_IDS.map(id => [id, 1_300_000]),
+  ]),
+});
+
+export function getBibleFriendDemoDrawPool(now = Date.now()): BibleFriendDrawPool {
+  return now >= winterStartsAt && now < winterEndsAt ? winterPool : BIBLE_FRIEND_DEFAULT_DRAW_POOL;
+}
 
 /** Returns a ratio in [0, 1], calculated from the same weights used by the draw. */
 export function getBibleFriendDesignProbability(

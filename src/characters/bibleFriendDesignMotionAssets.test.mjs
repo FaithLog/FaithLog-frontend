@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { BIBLE_FRIEND_DESIGN_CATALOG } from './bibleFriendDesignCatalog.ts';
+import { BIBLE_FRIEND_DESIGN_CATALOG, isWinterCompanion } from './bibleFriendDesignCatalog.ts';
 import { BIBLE_FRIEND_MOTIONS } from './bibleFriendMotionTimeline.ts';
 
 const root = resolve('assets/characters/bible-friends/design-motions');
@@ -10,7 +10,7 @@ const manifest = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')
 
 describe('costume motion coverage', () => {
   it('covers every non-base design with one 768px transparent PNG atlas and static require', () => {
-    const costumes = BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.styleId !== 'base' && design.friendId !== 'jesus' && design.friendId !== 'legendary-cat');
+    const costumes = BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.styleId !== 'base' && design.friendId !== 'jesus' && design.friendId !== 'legendary-cat' && !isWinterCompanion(design.id));
     const registry = readFileSync(resolve('src/characters/bibleFriendDesignMotionAssets.ts'), 'utf8');
     expect(manifest.designs.map(design => design.id).sort()).toEqual(costumes.map(design => design.id).sort());
     expect(manifest.designs).toHaveLength(117);
