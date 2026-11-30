@@ -84,6 +84,7 @@ vi.mock('../../components/ui', async () => {
     Loading: host('Loading'),
     Offline: host('Offline'),
     PermissionDenied: host('PermissionDenied'),
+    TextField: host('TextField'),
     Title: host('Title'),
   };
 });
@@ -554,6 +555,9 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       await settle();
     });
     expect(mocks.fetchAdminPollMissingMembers).toHaveBeenCalledWith('A1', 1, detail.id);
+    await act(async () => {
+      findByLabel(renderer, '투표 미응답자 알림 메시지').props.onChangeText('  오늘까지 투표 부탁드려요.  ');
+    });
     const confirm = findByLabel(renderer, '투표 미응답자 알림 보내기 확인');
     await act(async () => {
       await Promise.all([confirm.props.onPress(), confirm.props.onPress()]);
@@ -567,7 +571,7 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       targetWeekStartDate: null,
       targetId: detail.id,
       title: '투표 응답 알림',
-      body: `${detail.title} 투표에 응답해 주세요.`,
+      body: '오늘까지 투표 부탁드려요.',
     });
     expect(rendered(renderer)).toContain('1명 알림 접수 · 1명 제외');
     expect(findAllByLabel(renderer, '투표 미응답자 알림 보내기')).toHaveLength(0);
@@ -601,6 +605,9 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       await settle();
     });
     await act(async () => {
+      findByLabel(renderer, '투표 미응답자 알림 메시지').props.onChangeText('   ');
+    });
+    await act(async () => {
       await findByLabel(renderer, '투표 미응답자 알림 보내기 확인').props.onPress();
       await settle();
     });
@@ -609,7 +616,10 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
     expect(mocks.sendAdminPollMissingNotification).toHaveBeenCalledWith(
       'A1',
       1,
-      expect.objectContaining({targetUserIds: [12]}),
+      expect.objectContaining({
+        targetUserIds: [12],
+        body: `${detail.title} 투표에 응답해 주세요.`,
+      }),
     );
   });
 

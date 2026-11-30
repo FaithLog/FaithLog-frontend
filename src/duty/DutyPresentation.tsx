@@ -244,6 +244,7 @@ export function DutyConfirmSheet({
   children,
   confirmAccessibilityLabel,
   confirmLabel,
+  confirmDisabled = false,
   confirmVariant = 'danger',
   message,
   onCancel,
@@ -256,6 +257,7 @@ export function DutyConfirmSheet({
   cancelLabel?: string;
   confirmAccessibilityLabel: string;
   confirmLabel: string;
+  confirmDisabled?: boolean;
   confirmVariant?: 'danger' | 'primary';
   message: string;
   onCancel: () => void;
@@ -265,7 +267,9 @@ export function DutyConfirmSheet({
 }>) {
   return (
     <AppModal animationType="slide" onRequestClose={onCancel} transparent visible={visible}>
-      <View style={dutyStyles.sheetBackdrop}>
+      <KeyboardAvoidingView
+        behavior={children && Platform.OS === 'ios' ? 'padding' : undefined}
+        style={dutyStyles.sheetBackdrop}>
         <View style={dutyStyles.sheet}>
           <DutySectionHeader description={message} eyebrow="확인" title={title} />
           {children}
@@ -280,13 +284,14 @@ export function DutyConfirmSheet({
             <DutyActionButton
               accessibilityLabel={confirmAccessibilityLabel}
               busy={busy}
+              disabled={confirmDisabled}
               label={busy ? '처리 중...' : confirmLabel}
               onPress={onConfirm}
               variant={confirmVariant}
             />
           </DutyActionRow>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </AppModal>
   );
 }

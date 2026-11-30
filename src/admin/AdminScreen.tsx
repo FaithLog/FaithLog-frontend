@@ -19,6 +19,7 @@ import {
   Animated,
   BackHandler,
   FlatList,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -2638,13 +2639,16 @@ export function AdminScreen({
     setNotificationState({status: 'idle'});
   };
 
-  const confirmNotificationSend = async () => {
+  const confirmNotificationSend = async (message: string) => {
     if (notificationState.status !== 'confirming') {
       return;
     }
 
     const targets = notificationState.targets;
-    const draft = notificationState.draft;
+    const draft = {
+      ...notificationState.draft,
+      body: message.trim() || notificationState.draft.body,
+    };
     setNotificationState({status: 'sending', draft, targets});
     setActionError(null);
 
@@ -4464,7 +4468,7 @@ function AdminPollManagement({
     }
   };
 
-  const sendMissingNotification = async () => {
+  const sendMissingNotification = async (message: string) => {
     if (
       missingState.status !== 'success' ||
       !selectedPollId ||
@@ -4492,9 +4496,9 @@ function AdminPollManagement({
         targetWeekStartDate: null,
         targetId: selectedPollId,
         title: '투표 응답 알림',
-        body: selectedPoll
+        body: message.trim() || (selectedPoll
           ? `${selectedPoll.title} 투표에 응답해 주세요.`
-          : '진행 중인 투표에 응답해 주세요.',
+          : '진행 중인 투표에 응답해 주세요.'),
       });
       setMissingNotificationResult(result);
       setActionError(
@@ -4709,6 +4713,7 @@ function AdminPollManagement({
           ) : null}
           {section === 'missing' ? (
             <AdminPollMissingPanel
+              key={selectedPollId ?? 'no-poll'}
               actionState={actionState}
               onLoad={() => void loadMissing()}
               onSelectPoll={selectPoll}
@@ -7188,13 +7193,14 @@ function AdminPollMissingPanel({
   actionState: AdminPollActionState;
   onLoad: () => void;
   onSelectPoll: (poll: PollSummary) => void;
-  onSendNotification: () => void;
+  onSendNotification: (message: string) => void;
   polls: PollSummary[];
   selectedPoll: PollSummary | null;
   state: AdminPollMissingState;
 }) {
   const canManage = canManageAdminPoll(selectedPoll);
   const canSend = canManage && state.status === 'success' && actionState.status === 'idle';
+  const [message, setMessage] = useState('');
 
   return (
     <>
@@ -7202,6 +7208,16 @@ function AdminPollMissingPanel({
       <Card>
         <Title>{selectedPoll ? `${selectedPoll.title} 미참여자` : '투표를 선택해 주세요'}</Title>
         <Body>아직 응답하지 않은 멤버를 확인하고 알림을 보냅니다.</Body>
+        {canManage && state.status === 'success' ? (
+          <TextField
+            editable={canSend}
+            error={message.trim().length > 240 ? '본문은 240자 이내로 입력해 주세요.' : undefined}
+            label="알림 메시지 (선택)"
+            onChangeText={setMessage}
+            placeholder={'비워 두면 기본 문구로 발송합니다.'}
+            value={message}
+          />
+        ) : null}
         <View style={styles.actionRow}>
           <Button
             accessibilityLabel="선택한 투표 미참여자 불러오기"
@@ -7212,8 +7228,8 @@ function AdminPollMissingPanel({
           {canManage ? (
             <Button
               accessibilityLabel="투표 미참여자에게 알림 발송"
-              disabled={!canSend}
-              onPress={onSendNotification}
+              disabled={!canSend || message.trim().length > 240}
+              onPress={() => onSendNotification(message)}
               variant="secondary">
               {actionState.status === 'sendingMissingNotice' ? '발송 중...' : '알림 발송'}
             </Button>
@@ -7690,14 +7706,14 @@ function AdminNotificationSendForm({
       <Card>
         <Eyebrow>알림 발송</Eyebrow>
         <Title>발송 내용을 확인해 주세요</Title>
-        <Body>제목과 본문은 수신자에게 그대로 표시됩니다.</Body>
+        <Body>제목과 본문을 비워 두면 기본 문구로 발송합니다.</Body>
         <View style={styles.formRow}>
           <View style={styles.formFieldFull}>
             <TextField
               accessibilityLabel="알림 제목"
               label="제목"
               onChangeText={(title) => onChangeForm({title})}
-              placeholder="알림 제목"
+              placeholder={emptyNotificationSendForm.title}
               value={form.title}
             />
           </View>
@@ -7706,7 +7722,7 @@ function AdminNotificationSendForm({
               accessibilityLabel="알림 본문"
               label="본문"
               onChangeText={(body) => onChangeForm({body})}
-              placeholder="수신자에게 보낼 내용"
+              placeholder={emptyNotificationSendForm.body}
               value={form.body}
             />
           </View>
@@ -11442,17 +11458,27 @@ function NotificationConfirmSheet({
 }: {
   bottomInset: number;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (message: string) => void;
   state: NotificationSendState;
   weekStartDate: string;
 }) {
   const visible = state.status === 'confirming' || state.status === 'sending';
   const targets = state.status === 'confirming' || state.status === 'sending' ? state.targets : [];
   const loading = state.status === 'sending';
+  const draft = visible ? state.draft : null;
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (!visible) {
+      setMessage('');
+    }
+  }, [visible]);
 
   return (
     <AppModal animationType="slide" transparent visible={visible} onRequestClose={onCancel}>
-      <View style={styles.sheetBackdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.sheetBackdrop}>
         <View style={[styles.sheet, {paddingBottom: spacing.card + bottomInset}]}>
           <Eyebrow>알림 발송 확인</Eyebrow>
           <Title>{targets.length}명에게 알림을 보낼까요?</Title>
@@ -11469,13 +11495,13 @@ function NotificationConfirmSheet({
                 : '알림'
             }
           />
-          <ListRow
-            label="본문"
-            supportingText={
-              state.status === 'confirming' || state.status === 'sending'
-                ? state.draft.body
-                : '알림 본문'
-            }
+          <TextField
+            editable={!loading}
+            error={message.trim().length > 240 ? '본문은 240자 이내로 입력해 주세요.' : undefined}
+            label="알림 메시지 (선택)"
+            onChangeText={setMessage}
+            placeholder={draft?.body}
+            value={message}
           />
           <View style={styles.confirmTargetList}>
             {targets.slice(0, 4).map((target) => (
@@ -11490,8 +11516,8 @@ function NotificationConfirmSheet({
           <View style={styles.actionRow}>
             <Button
               accessibilityLabel="관리자 알림 발송 실행"
-              disabled={loading}
-              onPress={onConfirm}>
+              disabled={loading || message.trim().length > 240}
+              onPress={() => onConfirm(message)}>
               {loading ? '발송 중...' : '발송'}
             </Button>
             <Button
@@ -11503,7 +11529,7 @@ function NotificationConfirmSheet({
             </Button>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </AppModal>
   );
 }
@@ -13558,15 +13584,8 @@ function toNotificationDraft(
   form: AdminNotificationSendForm,
   weekStartDate: string,
 ): AdminNotificationDraft {
-  const title = form.title.trim();
-  const body = form.body.trim();
-
-  if (!title || !body) {
-    throw new FaithLogApiError({
-      kind: 'error',
-      message: '알림 제목과 본문을 입력해 주세요.',
-    });
-  }
+  const title = form.title.trim() || emptyNotificationSendForm.title;
+  const body = form.body.trim() || emptyNotificationSendForm.body;
 
   if (title.length > 80 || body.length > 240) {
     throw new FaithLogApiError({
