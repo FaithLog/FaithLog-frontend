@@ -17,7 +17,8 @@ export const BIBLE_FRIEND_DESIGN_STYLES = [
 ] as const satisfies readonly { id: string; name: string; rarity: BibleFriendRarity; weight: number }[];
 
 export type BibleFriendStyleId = typeof BIBLE_FRIEND_DESIGN_STYLES[number]['id'];
-export type BibleFriendDesignId = `${BibleFriendId}:${BibleFriendStyleId}` | 'jesus:miracle';
+export const LEGENDARY_CAT_ID = 'legendary-cat:unique' as const;
+export type BibleFriendDesignId = typeof LEGENDARY_CAT_ID | `${BibleFriendId}:${BibleFriendStyleId}` | 'jesus:miracle';
 
 export const BIBLE_FRIEND_DESIGN_SPECIES = [
   { id: 'david-lamb', name: '다윗의 양', uniqueName: '새벽 찬양' },
@@ -37,7 +38,7 @@ export const BIBLE_FRIEND_DESIGN_SPECIES = [
 
 export type BibleFriendDesign = Readonly<{
   id: BibleFriendDesignId;
-  friendId: BibleFriendId | 'jesus';
+  friendId: BibleFriendId | 'jesus' | 'legendary-cat';
   styleId: BibleFriendStyleId | 'miracle';
   name: string;
   rarity: BibleFriendRarity;
@@ -54,4 +55,5 @@ export const BIBLE_FRIEND_DESIGN_CATALOG: readonly BibleFriendDesign[] =
     rarity: style.rarity,
     weight: style.weight * 9999,
     animationReady: true,
-  }))), {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true}];
+  }))), {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true},
+    {id: LEGENDARY_CAT_ID, friendId: 'legendary-cat', styleId: 'unique', name: '전설 고양이', rarity: 'UNIQUE', weight: 0, animationReady: true}];

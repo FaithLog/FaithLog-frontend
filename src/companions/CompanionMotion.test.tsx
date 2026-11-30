@@ -36,6 +36,10 @@ vi.mock('react-native-svg', async () => {
   const {createElement} = await import('react');
   return Object.fromEntries(['default', 'Circle', 'Defs', 'Ellipse', 'G', 'LinearGradient', 'Path', 'RadialGradient', 'Rect', 'Stop'].map(name => [name, ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) => createElement(`svg-${name}`, props, children)]));
 });
+vi.mock('../characters/LegendaryCatSprite', async importOriginal => ({
+  ...await importOriginal<typeof import('../characters/LegendaryCatSprite')>(),
+  LegendaryCatSprite: (props: Record<string, unknown>) => React.createElement('CatSprite', props),
+}));
 vi.mock('../characters/BibleFriendDesignSprite', () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
 vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
 vi.mock('./FarmHudAssets', () => ({
@@ -140,6 +144,32 @@ describe('companion motion lifecycle', () => {
     expect(tree!.root.findAllByType('Sprite' as React.ElementType)[0]!.props.motion).toBe('happy');
     await act(async () => buttons[0]!.props.onPress());
     expect(open).toHaveBeenCalledWith('manage');
+  });
+
+  it('plays distinct legendary cat reactions when a placed cat is tapped on home', async () => {
+    function PlaceCat() {
+      const {dispatch} = useCompanions();
+      return React.createElement('place-cat', {onPlace: () => {
+        dispatch({type: 'equip', designId: 'peace-penguin:base'});
+        dispatch({type: 'equip', designId: 'legendary-cat:unique'});
+      }});
+    }
+    await act(async () => {
+      tree = create(<CompanionProvider><PlaceCat /><CompanionGarden mode="home" onOpen={vi.fn()} /></CompanionProvider>);
+    });
+    await act(async () => tree!.root.findByType('place-cat' as React.ElementType).props.onPlace());
+    const cat = tree!.root.findAllByType('View' as React.ElementType).find(node =>
+      node.props.testID === 'garden-animal-legendary-cat:unique')!;
+    const tap = cat.findByType('Pressable' as React.ElementType).props.onPress;
+    const motion = () => cat.findByType('CatSprite' as React.ElementType).props.motion;
+    await act(async () => tap());
+    expect(motion()).toBe('happy');
+    await advance(120);
+    await act(async () => tap());
+    expect(motion()).toBe('greet');
+    await advance(120);
+    await act(async () => tap());
+    expect(motion()).toBe('bow');
   });
 
   it('offers a horizontal roster in management and retains the garden shop', async () => {

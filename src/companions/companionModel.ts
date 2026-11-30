@@ -64,7 +64,7 @@ export function createCompanionDemoState(): CompanionState {
   return {
     points: 1200, dailyAwardedPoints: 0, backgroundId: 'meadow',
     inventory: {'david-lamb:base': 3, 'hope-rabbit:base': 2, 'noah-bear:base': 1,
-      'joy-chick:base': 1, 'peace-penguin:base': 1, 'love-otter:starlight': 2, 'daniel-lion:unique': 1},
+      'joy-chick:base': 1, 'peace-penguin:base': 1, 'love-otter:starlight': 2, 'daniel-lion:unique': 1, 'legendary-cat:unique': 1},
     equipped: ['david-lamb:base', 'hope-rabbit:base', 'noah-bear:base', 'joy-chick:base', 'peace-penguin:base'],
     gardenPositions: {}, claimed: [], transactions: [],
   };

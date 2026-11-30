@@ -10,12 +10,12 @@ import {
 
 describe('collectible design weights', () => {
   it('contains ten designs per species, including one exclusive unique design', () => {
-    expect(BIBLE_FRIEND_DESIGN_CATALOG).toHaveLength(131);
-    expect(new Set(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.id)).size).toBe(131);
+    expect(BIBLE_FRIEND_DESIGN_CATALOG).toHaveLength(132);
+    expect(new Set(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.id)).size).toBe(132);
     const species = new Set(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.friendId));
-    expect(species.size).toBe(14);
+    expect(species.size).toBe(15);
     for (const friendId of species) {
-      if(friendId==='jesus') continue;
+      if(friendId==='jesus' || friendId==='legendary-cat') continue;
       const designs = BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.friendId === friendId);
       expect(designs).toHaveLength(10);
       expect(designs.filter(design => design.rarity === 'UNIQUE')).toHaveLength(1);

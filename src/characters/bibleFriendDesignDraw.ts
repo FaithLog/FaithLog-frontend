@@ -1,5 +1,6 @@
 import {
   BIBLE_FRIEND_DESIGN_CATALOG,
+  LEGENDARY_CAT_ID,
   BIBLE_FRIEND_DESIGN_STYLES,
   type BibleFriendDesign,
   type BibleFriendDesignId,
@@ -42,7 +43,7 @@ export function createBibleFriendDrawPool(
   const entries = BIBLE_FRIEND_DESIGN_CATALOG
     .map(design => ({
       ...design,
-      weight: designWeights[design.id] ?? (design.styleId === 'miracle' ? undefined : styleWeights[design.styleId]) ?? design.weight,
+      weight: designWeights[design.id] ?? (design.styleId === 'miracle' || design.id === LEGENDARY_CAT_ID ? undefined : styleWeights[design.styleId]) ?? design.weight,
     }))
     .filter(design => design.weight > 0);
   const totalWeight = entries.reduce((total, design) => total + design.weight, 0);
