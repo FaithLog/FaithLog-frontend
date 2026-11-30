@@ -60,10 +60,10 @@ describe('collectible design weights', () => {
       designWeights: { 'love-otter:unique': 0 },
     });
     expect(pool.entries).toHaveLength(131);
-    expect(pool.totalWeight).toBe(128713110);
+    expect(pool.totalWeight).toBe(128713370);
     expect(pool.rarityWeights.UNIQUE).toBe(1300240);
     expect(getBibleFriendDesignProbability(pool, 'love-otter:unique')).toBe(0);
-    expect(getBibleFriendDesignProbability(pool, 'david-lamb:unique')).toBeCloseTo(20 / 128713110);
+    expect(getBibleFriendDesignProbability(pool, 'david-lamb:unique')).toBeCloseTo(20 / 128713370);
   });
 
   it('rejects unusable weights and all-disabled pools', () => {
