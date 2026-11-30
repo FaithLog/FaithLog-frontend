@@ -15,7 +15,7 @@ describe('collectible design files', () => {
     expect(manifest.designs.map(design => design.id)).toEqual(BIBLE_FRIEND_DESIGN_CATALOG.filter(d=>d.friendId!=='jesus' && d.friendId!=='legendary-cat').map(design => design.id));
     for (const design of BIBLE_FRIEND_DESIGN_CATALOG.filter(d=>d.friendId!=='jesus' && d.friendId!=='legendary-cat')) {
       const exported = manifest.designs.find(item => item.id === design.id);
-      expect(exported).toMatchObject({...design,weight:design.weight/9999});
+      expect(exported).toMatchObject({...design,weight:design.weight/9899});
     }
   });
 

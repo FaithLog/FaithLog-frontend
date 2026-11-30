@@ -53,7 +53,8 @@ export const BIBLE_FRIEND_DESIGN_CATALOG: readonly BibleFriendDesign[] =
     styleId: style.id,
     name: style.id === 'unique' ? friend.uniqueName : `${friend.name} · ${style.name}`,
     rarity: style.rarity,
-    weight: style.weight * 9999,
+    weight: style.weight * 9899,
     animationReady: true,
-  }))), {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true},
-    {id: LEGENDARY_CAT_ID, friendId: 'legendary-cat', styleId: 'unique', name: '전설 고양이', rarity: 'UNIQUE', weight: 0, animationReady: true}];
+  }))),
+    {id: LEGENDARY_CAT_ID, friendId: 'legendary-cat', styleId: 'unique', name: '전설 고양이', rarity: 'UNIQUE', weight: 1300000, animationReady: true},
+    {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true}];
