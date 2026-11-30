@@ -80,7 +80,7 @@ describe('companion page flows', () => {
     expect(cards()).toHaveLength(0);
     expect(text()).toContain('조건에 맞는 친구가 없어요');
     await press('동물 검색과 등급 필터 초기화');
-    expect(cards()).toHaveLength(7);
+    expect(cards()).toHaveLength(8);
   });
 
   it('collects all ready rewards once and leaves incomplete missions untouched', async () => {
@@ -156,16 +156,16 @@ describe('companion page flows', () => {
     expect(button('정원에서 빼기')).toBeDefined();
     await press('선택한 동물 상세 닫기');
     await press('미배치 보기');
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(3);
     expect(cards().every(n => !n.props.accessibilityLabel.includes('배치 중'))).toBe(true);
   });
   it('filters rarities without opening a separate filter menu and resets the result', async () => {
     await render('manage');
     await press('유니크 필터');
     const cards = () => tree!.root.findAllByType('Pressable' as React.ElementType).filter(n => n.props.accessibilityLabel?.includes('상세 보기'));
-    expect(cards()).toHaveLength(1);
+    expect(cards()).toHaveLength(2);
     await press('동물 검색과 등급 필터 초기화');
-    expect(cards()).toHaveLength(7);
+    expect(cards()).toHaveLength(8);
     await press('동물 보유 많은 순 정렬');
     expect(button('동물 보유 많은 순 정렬').props.variant).toBe('primary');
   });

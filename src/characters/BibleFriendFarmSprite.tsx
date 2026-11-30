@@ -29,6 +29,9 @@ export function BibleFriendFarmSprite({
 }: BibleFriendFarmSpriteProps) {
   const design = BIBLE_FRIEND_DESIGN_CATALOG.find(item => item.id === designId);
   if (!design) return null;
+  if (design.friendId === 'legendary-cat') {
+    return <BibleFriendDesignSprite {...friendProps} designId={designId} size={size} />;
+  }
 
   const stageKey = evolutionStage === 2 ? 'stage2' : evolutionStage === 1 ? 'stage1' : undefined;
   const isEvolvedBase = !!stageKey && design.styleId === 'base' &&
