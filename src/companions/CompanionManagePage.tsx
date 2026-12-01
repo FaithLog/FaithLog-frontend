@@ -105,7 +105,7 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   },[selected,count,server,saleAvailability,serverSnapshot?.garden.version]);
   const maxSellable=server?(saleInfo?.ownedQuantity===count?saleInfo.sellableQuantity:0):Math.max(0,count-1);
   const quoteCandidate=selected?getSellQuote(state,selected,quantity,serverSnapshot?.prices??DEMO_SELL_PRICES):null;
-  const shardAward=design?{COMMON:1,UNCOMMON:2,RARE:4,EPIC:8,UNIQUE:16,MIRACLE:0}[design.rarity]:0;
+  const shardAward=design?{COMMON:1,UNCOMMON:2,RARE:4,EPIC:8,UNIQUE:16,LEGENDARY:16,MIRACLE:0}[design.rarity]:0;
   const quote=quoteCandidate&&quantity<=maxSellable&&!saleLoading&&!saleError?quoteCandidate:null;
   const canSelectIndividual=Boolean(server&&instancesByDesign&&!instanceUnsupported);
   const ownedCount = Object.values(state.inventory).filter(n => n && n > 0).length;

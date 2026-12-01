@@ -27,7 +27,7 @@ describe('collectible design weights', () => {
   it('uses exactly 54/30/11/4/1 percent tier odds and equal species odds by default', () => {
     const pool = BIBLE_FRIEND_DEFAULT_DRAW_POOL;
     expect(pool.totalWeight).toBe(130_000_000);
-    for(const [tier,percent] of Object.entries({COMMON:53.4546,UNCOMMON:29.697,RARE:10.8889,EPIC:3.9596,UNIQUE:1.9899,MIRACLE:0.01})) {
+    for(const [tier,percent] of Object.entries({COMMON:53.4546,UNCOMMON:29.697,RARE:10.8889,EPIC:3.9596,UNIQUE:0.9899,LEGENDARY:1,MIRACLE:0.01})) {
       expect(pool.rarityWeights[tier as keyof typeof pool.rarityWeights]/pool.totalWeight*100).toBeCloseTo(percent,8);
     }
     for (const friendId of new Set(pool.entries.map(design => design.friendId))) {
@@ -75,7 +75,7 @@ describe('collectible design weights', () => {
     });
     expect(pool.entries).toHaveLength(131);
     expect(pool.totalWeight).toBe(128713370);
-    expect(pool.rarityWeights.UNIQUE).toBe(1300240);
+    expect(pool.rarityWeights.UNIQUE).toBe(240);
     expect(getBibleFriendDesignProbability(pool, 'love-otter:unique')).toBe(0);
     expect(getBibleFriendDesignProbability(pool, 'david-lamb:unique')).toBeCloseTo(20 / 128713370);
   });

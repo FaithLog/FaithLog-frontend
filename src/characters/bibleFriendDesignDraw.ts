@@ -54,7 +54,7 @@ export function createBibleFriendDrawPool(
   }
 
   const rarityWeights: Record<BibleFriendRarity, number> = {
-    COMMON: 0, UNCOMMON: 0, RARE: 0, EPIC: 0, UNIQUE: 0, MIRACLE: 0,
+    COMMON: 0, UNCOMMON: 0, RARE: 0, EPIC: 0, UNIQUE: 0, LEGENDARY: 0, MIRACLE: 0,
   };
   for (const design of entries) rarityWeights[design.rarity] += design.weight;
   return { entries, totalWeight, rarityWeights };
