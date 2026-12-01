@@ -9,7 +9,7 @@ import {BibleFriendDesignSprite} from '../characters/BibleFriendDesignSprite';
 import {BibleFriendFarmSprite} from '../characters/BibleFriendFarmSprite';
 import type {CompanionInstance,CompanionSaleAvailability} from './companionServerContract';
 import {FaithLogApiError} from '../api/apiError';
-import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
+import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, isWinterCompanion, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
 import {Button, Chip, DangerConfirmSheet, TextField} from '../components/ui';
 import {companionGardenSlots, DEMO_SELL_PRICES, getSellQuote, MAX_GARDEN_FRIENDS, RARITY_LABELS} from './companionModel';
 import {useCompanions} from './CompanionProvider';
@@ -105,7 +105,7 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   },[selected,count,server,saleAvailability,serverSnapshot?.garden.version]);
   const maxSellable=server?(saleInfo?.ownedQuantity===count?saleInfo.sellableQuantity:0):Math.max(0,count-1);
   const quoteCandidate=selected?getSellQuote(state,selected,quantity,serverSnapshot?.prices??DEMO_SELL_PRICES):null;
-  const shardAward=design?{COMMON:1,UNCOMMON:2,RARE:4,EPIC:8,UNIQUE:16,MIRACLE:0}[design.rarity]:0;
+  const shardAward=design?{COMMON:1,UNCOMMON:2,RARE:4,EPIC:8,UNIQUE:16,LEGENDARY:16,MIRACLE:0}[design.rarity]:0;
   const quote=quoteCandidate&&quantity<=maxSellable&&!saleLoading&&!saleError?quoteCandidate:null;
   const canSelectIndividual=Boolean(server&&instancesByDesign&&!instanceUnsupported);
   const ownedCount = Object.values(state.inventory).filter(n => n && n > 0).length;
@@ -167,7 +167,7 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
     </View>
     {design ? <View style={s.card}>
       <View style={s.between}><Text style={s.name}>친구 상세</Text><Button size="compact" accessibilityLabel="선택한 동물 상세 닫기" variant="ghost" onPress={() => setSelected(null)}>닫기</Button></View>
-      <View style={[s.row, {flexWrap:'nowrap'}]}><BibleFriendDesignSprite designId={design.id} silhouette={count < 1} motion="happy" size={88} /><View style={{flex:1,gap:8}}><Text style={s.title}>{design.name}</Text><Text style={s.body}>{RARITY_LABELS[design.rarity]} · {count}마리 보유</Text></View></View>
+      <View style={[s.row, {flexWrap:'nowrap'}]}><BibleFriendDesignSprite designId={design.id} silhouette={count < 1} motion="happy" size={88} /><View style={{flex:1,gap:8}}><Text style={s.title}>{design.name}</Text><Text style={s.body}>{RARITY_LABELS[design.rarity]}{isWinterCompanion(design.id) ? " · 크리스마스 한정" : ""} · {count}마리 보유</Text></View></View>
       {!canSelectIndividual ? <Button fullWidth accessibilityLabel={state.equipped.includes(design.id) ? '정원에서 빼기' : '정원에 배치하기'}
         disabled={count < 1}
         onPress={() => {if (!state.equipped.includes(design.id) && state.equipped.length >= MAX_GARDEN_FRIENDS) setReplacementId(design.id); else dispatch({type:'equip',designId:design.id});}}>

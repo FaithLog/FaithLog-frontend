@@ -40,6 +40,9 @@ vi.mock('../characters/LegendaryCatSprite', async importOriginal => ({
   ...await importOriginal<typeof import('../characters/LegendaryCatSprite')>(),
   LegendaryCatSprite: (props: Record<string, unknown>) => React.createElement('CatSprite', props),
 }));
+vi.mock('../characters/WinterCompanionSprite', () => ({
+  WinterCompanionSprite: (props: Record<string, unknown>) => React.createElement('WinterSprite', props),
+}));
 vi.mock('../characters/BibleFriendDesignSprite', () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
 vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
 vi.mock('./FarmHudAssets', () => ({
@@ -51,6 +54,8 @@ vi.mock('../components/ui', () => ({Button: (props: Record<string, unknown>) => 
 import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
 import {CompanionDrawScene} from './CompanionDrawScene';
 import {CompanionGarden} from './CompanionGarden';
+import {GardenAnimal} from './GardenAnimal';
+import {createGardenAgent} from './gardenMotion';
 import {CompanionProvider,useCompanions} from './CompanionProvider';
 import {useCompanionMotion} from './useCompanionMotion';
 import {drawTimings} from './companionDrawMotion';
@@ -172,6 +177,21 @@ describe('companion motion lifecycle', () => {
     expect(motion()).toBe('bow');
   });
 
+  it.each(['winter-reindeer:unique', 'winter-owl:unique'] as const)('plays five different home reactions for %s', async designId => {
+    const agent = createGardenAgent({x: 0, y: 0}, 0, {width: 300, height: 208});
+    await act(async () => {
+      tree = create(<GardenAnimal designId={designId} name={designId} agent={agent} elapsed={0}
+        previewOnly enableCatReaction reduceMotion={false}
+        onGrab={vi.fn()} onMove={vi.fn()} onRelease={vi.fn()} onReact={vi.fn()} />);
+    });
+    const tap = tree!.root.findByType('Pressable' as React.ElementType).props.onPress;
+    for (const reaction of ['happy', 'greet', 'bow', 'stretch', 'sleep', 'happy']) {
+      await act(async () => tap());
+      expect(tree!.root.findByType('WinterSprite' as React.ElementType).props.reaction).toBe(reaction);
+      await advance(120);
+    }
+  });
+
   it('offers a horizontal roster in management and retains the garden shop', async () => {
     await act(async () => {tree = create(<CompanionProvider><CompanionGarden mode="management" onOpen={vi.fn()} /></CompanionProvider>);});
     const roster = tree!.root.findByType('ScrollView' as React.ElementType);
@@ -210,7 +230,7 @@ describe('companion motion lifecycle', () => {
 });
 
 import type {CompanionServerApi, ServerSnapshot} from './companionServerContract';
-function snapshot(balance=1000):ServerSnapshot{return{balance,inventory:{'david-lamb:base':2},garden:{version:0,backgroundId:null,placements:[]},daily:{recordDate:'2026-11-12',serverNow:'2026-11-12T00:00:00Z',totalAwardedPoints:900,missions:[{mission:'QUIET_TIME',status:'INCOMPLETE',points:30},{mission:'PRAYER',status:'READY',points:30},{mission:'BIBLE',status:'INCOMPLETE',points:30}]},attendance:{date:'2026-11-12',points:10,claimed:false,balance},periods:{serverNow:'2026-11-12T00:00:00Z',balance,missions:[]},backgrounds:[],pool:null,prices:{COMMON:10,UNCOMMON:15,RARE:25,EPIC:40,UNIQUE:50,MIRACLE:1000000},history:[],catalog:BIBLE_FRIEND_DESIGN_CATALOG.map(d=>d.id)};}
+function snapshot(balance=1000):ServerSnapshot{return{balance,inventory:{'david-lamb:base':2},garden:{version:0,backgroundId:null,placements:[]},daily:{recordDate:'2026-11-12',serverNow:'2026-11-12T00:00:00Z',totalAwardedPoints:900,missions:[{mission:'QUIET_TIME',status:'INCOMPLETE',points:30},{mission:'PRAYER',status:'READY',points:30},{mission:'BIBLE',status:'INCOMPLETE',points:30}]},attendance:{date:'2026-11-12',points:10,claimed:false,balance},periods:{serverNow:'2026-11-12T00:00:00Z',balance,missions:[]},backgrounds:[],pool:null,prices:{COMMON:10,UNCOMMON:15,RARE:25,EPIC:40,UNIQUE:50,LEGENDARY:50,MIRACLE:1000000},history:[],catalog:BIBLE_FRIEND_DESIGN_CATALOG.map(d=>d.id)};}
 
 it('handles consecutive drags locally without API requests or resets from server refreshes', async () => {
   const data = snapshot();

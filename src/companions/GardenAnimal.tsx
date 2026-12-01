@@ -4,7 +4,8 @@ import {BibleFriendDesignSprite} from '../characters/BibleFriendDesignSprite';
 import {BibleFriendFarmSprite} from '../characters/BibleFriendFarmSprite';
 import type {FarmRuntimeAction} from './companionFarmVisual';
 import {LegendaryCatSprite, motions, reactions} from '../characters/LegendaryCatSprite';
-import {LEGENDARY_CAT_ID, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
+import {WinterCompanionSprite} from '../characters/WinterCompanionSprite';
+import {isWinterCompanion, LEGENDARY_CAT_ID, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
 import {DRAG_THRESHOLD, GARDEN_ANIMAL_SIZE, type GardenAgent, type GardenPoint} from './gardenMotion';
 
 type Props = {
@@ -20,14 +21,14 @@ export function GardenAnimal(props: Props) {
   const latest = useRef(props); latest.current = props;
   const nextReaction = useRef(0);
   const lastReactionAt = useRef(-Infinity);
-  const [catReaction, setCatReaction] = useState<{motion: typeof reactions[number]; start: number} | null>(null);
+  const [specialReaction, setSpecialReaction] = useState<{motion: typeof reactions[number]; start: number} | null>(null);
   const react = () => {
     const current = latest.current;
-    if (current.designId !== LEGENDARY_CAT_ID || !current.enableCatReaction) return;
+    if ((current.designId !== LEGENDARY_CAT_ID && !isWinterCompanion(current.designId)) || !current.enableCatReaction) return;
     const now = Date.now();
     if (now - lastReactionAt.current < 100) return;
     lastReactionAt.current = now;
-    setCatReaction({motion: reactions[nextReaction.current]!, start: current.elapsed});
+    setSpecialReaction({motion: reactions[nextReaction.current]!, start: current.elapsed});
     nextReaction.current = (nextReaction.current + 1) % reactions.length;
   };
   const reactRef = useRef(react); reactRef.current = react;
@@ -43,7 +44,7 @@ export function GardenAnimal(props: Props) {
     onPanResponderGrant: () => {
       if (clearClick.current !== null) clearTimeout(clearClick.current);
       dragged.current = false; origin.current = latest.current.agent.position;
-      setCatReaction(null);
+      setSpecialReaction(null);
       latest.current.onGrab();
     },
     onPanResponderMove: (_event, gesture) => {
@@ -62,10 +63,10 @@ export function GardenAnimal(props: Props) {
   }), []);
   const {agent, elapsed, reduceMotion, designId, name, onReact, onMove, onRelease, evolutionStage = 0, selected = false, farmAction, farmActionElapsedMs = 0} = props;
   const lifted = agent.motion === 'held';
-  const elapsedReaction = catReaction ? Math.max(0, elapsed - catReaction.start) : 0;
-  const reaction = catReaction && !lifted && agent.motion !== 'land' &&
-    (reduceMotion || elapsedReaction < motions[catReaction.motion].durations.reduce<number>((total, ms) => total + ms, 0))
-    ? catReaction.motion : undefined;
+  const elapsedReaction = specialReaction ? Math.max(0, elapsed - specialReaction.start) : 0;
+  const reaction = specialReaction && !lifted && agent.motion !== 'land' &&
+    (reduceMotion || elapsedReaction < motions[specialReaction.motion].durations.reduce<number>((total, ms) => total + ms, 0))
+    ? specialReaction.motion : undefined;
   const onTap = () => {react(); onReact();};
   return <View {...(props.previewOnly ? {} : responder.panHandlers)}
     style={[styles.animal, {left:agent.position.x,top:agent.position.y,zIndex:lifted ? 1000 : Math.round(agent.position.y)}, Platform.OS === 'web' && !props.previewOnly ? styles.webTouch : null,selected ? styles.selected : null]}
@@ -88,6 +89,10 @@ export function GardenAnimal(props: Props) {
         <LegendaryCatSprite motion={reaction ?? (reduceMotion ? 'idle' : agent.motion)}
           elapsed={reaction ? elapsedReaction : reduceMotion ? 0 : Math.max(0, elapsed - agent.motionSince)}
           {...(reduceMotion ? {frame: reaction ? 2 : 0} : {})} size={GARDEN_ANIMAL_SIZE}/>
+      ) : isWinterCompanion(designId) ? (
+        <WinterCompanionSprite designId={designId} motion={reaction ? 'happy' : reduceMotion ? 'idle' : agent.motion}
+          elapsedMs={reaction ? elapsedReaction : reduceMotion ? 0 : Math.max(0, elapsed - agent.motionSince)}
+          {...(reaction ? {reaction} : {})} reduceMotion={reduceMotion} size={GARDEN_ANIMAL_SIZE} silhouette={false}/>
       ) : evolutionStage > 0 || farmAction ? (
         <BibleFriendFarmSprite designId={designId} evolutionStage={evolutionStage}
           motion={reduceMotion ? 'idle' : farmAction ? 'idle' : agent.motion}

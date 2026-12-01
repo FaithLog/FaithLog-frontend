@@ -5,17 +5,18 @@ import {
   BIBLE_FRIEND_DEFAULT_DRAW_POOL,
   createBibleFriendDrawPool,
   getBibleFriendDesignProbability,
+  getBibleFriendDemoDrawPool,
   pickBibleFriendDesign,
 } from './bibleFriendDesignDraw';
 
 describe('collectible design weights', () => {
   it('contains ten designs per species, including one exclusive unique design', () => {
-    expect(BIBLE_FRIEND_DESIGN_CATALOG).toHaveLength(132);
-    expect(new Set(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.id)).size).toBe(132);
+    expect(BIBLE_FRIEND_DESIGN_CATALOG).toHaveLength(134);
+    expect(new Set(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.id)).size).toBe(134);
     const species = new Set(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.friendId));
-    expect(species.size).toBe(15);
+    expect(species.size).toBe(17);
     for (const friendId of species) {
-      if(friendId==='jesus' || friendId==='legendary-cat') continue;
+      if(friendId==='jesus' || friendId==='legendary-cat' || friendId.startsWith('winter-')) continue;
       const designs = BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.friendId === friendId);
       expect(designs).toHaveLength(10);
       expect(designs.filter(design => design.rarity === 'UNIQUE')).toHaveLength(1);
@@ -23,18 +24,26 @@ describe('collectible design weights', () => {
     }
   });
 
-  it('uses exactly 54/30/11/4/1 percent tier odds and equal species odds by default', () => {
-    const pool = BIBLE_FRIEND_DEFAULT_DRAW_POOL;
-    expect(pool.totalWeight).toBe(130_000_000);
-    for(const [tier,percent] of Object.entries({COMMON:53.4546,UNCOMMON:29.697,RARE:10.8889,EPIC:3.9596,UNIQUE:1.9899,MIRACLE:0.01})) {
-      expect(pool.rarityWeights[tier as keyof typeof pool.rarityWeights]/pool.totalWeight*100).toBeCloseTo(percent,8);
+  it('uses the configured tier odds in both seasons', () => {
+    for (const pool of [BIBLE_FRIEND_DEFAULT_DRAW_POOL, getBibleFriendDemoDrawPool(Date.parse('2026-12-25T00:00:00Z'))]) {
+      expect(pool.totalWeight).toBe(390_000_000);
+      for (const [tier,percent] of Object.entries({COMMON:48.99,UNCOMMON:25,RARE:13,EPIC:8,UNIQUE:4,LEGENDARY:1,MIRACLE:0.01})) {
+        expect(pool.rarityWeights[tier as keyof typeof pool.rarityWeights]/pool.totalWeight*100).toBeCloseTo(percent,8);
+      }
     }
-    for (const friendId of new Set(pool.entries.map(design => design.friendId))) {
-      if(friendId==='jesus' || friendId==='legendary-cat') continue;
-      expect(pool.entries.filter(design => design.friendId === friendId)
-        .reduce((sum, design) => sum + design.weight, 0)).toBe(9899000);
+  });
+
+  it('offers both winter characters at one third of the 1% tier only during the Seoul winter window', () => {
+    const poolAt = (date: string) => getBibleFriendDemoDrawPool(Date.parse(date));
+    for (const id of ['winter-reindeer:unique', 'winter-owl:unique'] as const) {
+      expect(getBibleFriendDesignProbability(poolAt('2026-11-30T14:59:59Z'), id)).toBe(0);
+      expect(getBibleFriendDesignProbability(poolAt('2026-11-30T15:00:00Z'), id)).toBeCloseTo(.01 / 3, 12);
+      expect(getBibleFriendDesignProbability(poolAt('2027-02-28T14:59:59Z'), id)).toBeCloseTo(.01 / 3, 12);
+      expect(getBibleFriendDesignProbability(poolAt('2027-02-28T15:00:00Z'), id)).toBe(0);
     }
-    expect(getBibleFriendDesignProbability(pool, 'love-otter:unique')).toBeCloseTo(9899 / 13000000);
+    const winter = poolAt('2026-12-25T00:00:00Z');
+    expect(getBibleFriendDesignProbability(winter, 'legendary-cat:unique')).toBeCloseTo(.01 / 3, 12);
+    expect(getBibleFriendDesignProbability(winter, 'jesus:miracle')).toBe(.0001);
   });
 
   it('preserves the two exclusive probabilities', () => {
@@ -61,7 +70,7 @@ describe('collectible design weights', () => {
     });
     expect(pool.entries).toHaveLength(131);
     expect(pool.totalWeight).toBe(128713370);
-    expect(pool.rarityWeights.UNIQUE).toBe(1300240);
+    expect(pool.rarityWeights.UNIQUE).toBe(240);
     expect(getBibleFriendDesignProbability(pool, 'love-otter:unique')).toBe(0);
     expect(getBibleFriendDesignProbability(pool, 'david-lamb:unique')).toBeCloseTo(20 / 128713370);
   });
