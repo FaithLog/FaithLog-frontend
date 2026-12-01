@@ -141,7 +141,6 @@ export function PaymentScreen({
   const {width} = useWindowDimensions();
   const compactPaymentLayout = width <= 360;
   const [category, setCategory] = useState<CategoryFilter>('ALL');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [status, setStatus] = useState<StatusFilter>('UNPAID');
   const [sort, setSort] = useState<SortOption>('createdAtDesc');
   const [page, setPage] = useState(0);
@@ -186,7 +185,7 @@ export function PaymentScreen({
   ) => {
     const requestSequence = ++latestListRequest.current;
     const requestGeneration = getAuthSessionGeneration();
-    const requestKey = `${requestGeneration}:${campusId}:${category}:${status}:${sort}:${includeArchived}:${nextPage}`;
+    const requestKey = `${requestGeneration}:${campusId}:${category}:${status}:${sort}:${nextPage}`;
     latestListRequestKey.current = requestKey;
     const isCurrentListRequest = () =>
       isPaymentListRequestCurrent(
@@ -210,7 +209,7 @@ export function PaymentScreen({
 
       const [charges, context] = await Promise.all([
         fetchMyCharges(accessToken, campusId, {
-          includeArchived,
+          includeArchived: false,
           page: nextPage,
           paymentCategory: category,
           size: PAGE_SIZE,
@@ -225,7 +224,7 @@ export function PaymentScreen({
       if (nextPage > 0 && charges.items.length === 0) {
         const fallback = await findFreshFallbackPage(nextPage, (fallbackPage) =>
           fetchMyCharges(accessToken, campusId, {
-            includeArchived,
+            includeArchived: false,
             page: fallbackPage,
             paymentCategory: category,
             size: PAGE_SIZE,
@@ -276,7 +275,7 @@ export function PaymentScreen({
 
   useEffect(() => {
     void loadPayments(0);
-  }, [campusId, category, includeArchived, status, sort]);
+  }, [campusId, category, status, sort]);
 
   const invalidatePendingListRequests = () => {
     invalidatePaymentListRequest(latestListRequest, latestListRequestKey);
@@ -582,18 +581,6 @@ export function PaymentScreen({
           }}
           selected={sort}
         />
-        <Button
-          accessibilityLabel={includeArchived ? '납부 최근 기록 보기' : '납부 이전 기록 보기'}
-          disabled={actionState.status === 'markingPaid'}
-          onPress={() => {
-            invalidatePendingListRequests();
-            setIncludeArchived((current) => !current);
-            setPage(0);
-            setSelectedChargeId(null);
-          }}
-          variant="secondary">
-          {includeArchived ? '최근 기록 보기' : '이전 기록 보기'}
-        </Button>
       </View>
 
       {charges.items.length === 0 ? (
