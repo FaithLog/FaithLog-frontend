@@ -437,7 +437,6 @@ type AdminChargeDetailState =
   | {status: 'error'; error: ApiError; member: AdminChargeMemberRef};
 
 type AdminChargeFilters = {
-  includeArchived: boolean;
   keyword: string;
   page: number;
   paymentCategory: PaymentCategoryFilter;
@@ -728,7 +727,6 @@ export function AdminScreen({
     null,
   );
   const [chargeFilters, setChargeFilters] = useState<AdminChargeFilters>({
-    includeArchived: false,
     keyword: '',
     page: 0,
     paymentCategory: 'PENALTY',
@@ -1429,7 +1427,7 @@ export function AdminScreen({
           accessToken,
           requestCampusId,
           {
-            includeArchived: filters.includeArchived,
+            includeArchived: false,
             keyword: filters.keyword,
             page: filters.page,
             size: 20,
@@ -2159,7 +2157,6 @@ export function AdminScreen({
 
   const resetChargeFilters = () => {
     const nextFilters: AdminChargeFilters = {
-      includeArchived: false,
       keyword: '',
       page: 0,
       paymentCategory: 'PENALTY',
@@ -2214,7 +2211,7 @@ export function AdminScreen({
           requestCampusId,
           member.userId,
           {
-            includeArchived: requestFilters.includeArchived,
+            includeArchived: false,
             page: requestFilters.page,
             paymentCategory: requestFilters.paymentCategory,
             size: 20,
@@ -2471,7 +2468,6 @@ export function AdminScreen({
         size: 20,
       });
       const visibleCharges = filterAdminCampusChargeSummary(charges, {
-        includeArchived: false,
         keyword: '',
         page: 0,
         paymentCategory,
@@ -9399,14 +9395,6 @@ function AdminChargeSettlement({
           selectedId={filters.status}
           onSelect={(status) => onUpdateFilter('status', status)}
         />
-        <View style={styles.compactActionRow}>
-          <AdminCompactButton
-            accessibilityLabel={filters.includeArchived ? '관리자 정산 최근 기록 보기' : '관리자 정산 이전 기록 보기'}
-            onPress={() => onUpdateFilter('includeArchived', !filters.includeArchived)}
-            variant="secondary">
-            {filters.includeArchived ? '최근 기록 보기' : '이전 기록 보기'}
-          </AdminCompactButton>
-        </View>
         <View style={styles.chargeReminderBox}>
           <View style={styles.headerText}>
             <Text style={styles.chargeReminderTitle}>미납 푸시 알림</Text>
