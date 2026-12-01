@@ -66,6 +66,8 @@ const nativeMediaMocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('../components/IconexIcon', () => ({IconexIcon: () => null}));
+
 vi.mock('react-native', async () => {
   const ReactModule = await import('react');
   const host = (name: string) => ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) =>

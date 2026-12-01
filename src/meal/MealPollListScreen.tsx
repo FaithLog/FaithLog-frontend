@@ -82,11 +82,11 @@ export function MealPollListScreen({
   return (
     <DutyPageSection>
       <DutySectionHeader
+        action={<DutyActionButton accessibilityLabel="밥 투표 목록 새로고침" icon="refresh" onPress={() => void load()} />}
         description="진행 중인 투표와 지난 투표를 한곳에서 확인할 수 있어요."
         eyebrow="밥 투표 관리"
         title="투표 목록"
       />
-      <DutyActionButton accessibilityLabel="밥 투표 목록 새로고침" compact label="새로고침" onPress={() => void load()} />
       {state.status === 'loading' ? <MealLoading label="밥 투표를 불러오는 중" /> : null}
       {state.status === 'error' ? <MealErrorState error={state.error} onRetry={load} /> : null}
       {state.status === 'empty' ? (

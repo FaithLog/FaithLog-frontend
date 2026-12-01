@@ -969,9 +969,7 @@ export function PollScreen({
         <PollStateScroller
           androidContentBottomPadding={androidContentBottomPadding}
           state="detailError">
-          <Button accessibilityLabel="투표 목록으로 돌아가기" onPress={closeDetail} variant="ghost">
-            목록으로
-          </Button>
+          <FaithLogHeaderIconButton accessibilityLabel="투표 목록으로 돌아가기" iconName="list" onPress={closeDetail} />
           <PollErrorState error={detailState.error} onRetry={() => loadDetail(selectedPollId)} />
         </PollStateScroller>
       );
@@ -1458,30 +1456,14 @@ function PollDetailHeader({
         title={getPollDetailTitle(detail)}
         titleActions={(
           <>
-            <Pressable
-              accessibilityLabel="투표 목록으로 돌아가기"
-              accessibilityRole="button"
-              onPress={onBack}
-              style={styles.figmaBackButton}>
-              <Text style={styles.figmaBackButtonText}>목록</Text>
-            </Pressable>
+            <FaithLogHeaderIconButton accessibilityLabel="투표 목록으로 돌아가기" iconName="list" onPress={onBack} />
             {showMissingReminder ? (
-              <Pressable
+              <FaithLogHeaderIconButton
                 accessibilityLabel="투표 미응답자 알림 보내기"
-                accessibilityRole="button"
-                accessibilityState={{busy: reminderLoading, disabled: reminderLoading}}
-                disabled={reminderLoading}
+                busy={reminderLoading}
+                iconName="bell"
                 onPress={onSendMissingReminder}
-                style={({pressed}) => [
-                  styles.figmaReminderButton,
-                  reminderLoading ? styles.addOptionButtonDisabled : null,
-                  pressed ? styles.pressed : null,
-                ]}>
-                <IconexIcon color={colors.primary} name="bell" size={15} strokeWidth={2.2} />
-                <Text style={styles.figmaReminderButtonText}>
-                  {reminderLoading ? '확인 중' : '알림'}
-                </Text>
-              </Pressable>
+              />
             ) : null}
             <ContentShareActions
               campusId={campusId}
@@ -3027,38 +3009,6 @@ const styles = StyleSheet.create({
     color: colors.subtleText,
     fontSize: 15,
     marginTop: 2,
-  },
-  figmaBackButton: {
-    alignItems: 'center',
-    backgroundColor: pollColors.chip,
-    borderRadius: 12,
-    flexShrink: 0,
-    minHeight: control.compactHeight,
-    justifyContent: 'center',
-    minWidth: 52,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  figmaBackButtonText: {
-    color: pollColors.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  figmaReminderButton: {
-    alignItems: 'center',
-    backgroundColor: colors.primarySoft,
-    borderRadius: 12,
-    flexDirection: 'row',
-    flexShrink: 0,
-    gap: 4,
-    height: 34,
-    justifyContent: 'center',
-    paddingHorizontal: 9,
-  },
-  figmaReminderButtonText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
   },
   figmaCampusChip: {
     alignItems: 'center',
