@@ -26,6 +26,7 @@ export type IconexIconName =
   | 'message-circle'
   | 'message-square'
   | 'list'
+  | 'filter'
   | 'refresh'
   | 'share'
   | 'meal'
@@ -72,6 +73,7 @@ export const iconexIconNodeIds: Record<IconexIconName, string> = {
   'message-circle': '191:939',
   'message-square': '191:948',
   list: 'local:list',
+  filter: 'local:filter',
   refresh: 'local:refresh',
   share: 'local:share',
   meal: 'local:meal-duty',
@@ -133,6 +135,7 @@ function getIconAst(name: IconexIconName, color: string, strokeWidth: number): J
 
 const iconexIconSvgs: Record<IconexIconName, string> = {
   list: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9 6H20M9 12H20M9 18H20M4 6H4.1M4 12H4.1M4 18H4.1" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  filter: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 6H20M7 12H17M10 18H14" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round"/></svg>`,
   refresh: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 7V12H15M4 17V12H9M5 8a8 8 0 0 1 13-2l2 3M4 15l2 3a8 8 0 0 0 13-2" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   share: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 15V3M8 7L12 3L16 7M5 11V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   home: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

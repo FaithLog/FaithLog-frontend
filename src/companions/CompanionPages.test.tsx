@@ -13,7 +13,7 @@ vi.mock('../components/ui', async () => {
   const {createElement} = await import('react');
   const host = (name: string) => ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) => createElement(name, props, children);
   const Button = host('Button');
-  return {Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
+  return {FaithLogHeaderIconButton: host('Button'), Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
 });
 vi.mock('../characters/BibleFriendDesignSprite', async () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
 vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
@@ -159,8 +159,9 @@ describe('companion page flows', () => {
     expect(cards()).toHaveLength(3);
     expect(cards().every(n => !n.props.accessibilityLabel.includes('배치 중'))).toBe(true);
   });
-  it('filters rarities without opening a separate filter menu and resets the result', async () => {
+  it('filters rarities from the expandable filter panel and resets the result', async () => {
     await render('manage');
+    await press('동물 등급 및 정렬 설정');
     await press('유니크 필터');
     const cards = () => tree!.root.findAllByType('Pressable' as React.ElementType).filter(n => n.props.accessibilityLabel?.includes('상세 보기'));
     expect(cards()).toHaveLength(1);

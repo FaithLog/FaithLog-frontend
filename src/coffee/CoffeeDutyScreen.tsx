@@ -758,8 +758,9 @@ function CoffeeSettlementSummary({
       />
       <DutyMetricSurface label={`${getCoffeeSettlementFilterLabel(settlementFilter)} 합계`} value={loading ? '조회 중' : error ? '확인 필요' : formatWon(amount)}>
         <Text style={styles.summaryBody}>
-          {getCoffeeSettlementFilterLabel(settlementFilter)} 내역 {memberCount}명 · 커피 계좌 {state.accounts.length}개 · 담당자 {state.assignment.name}
+          대상 {memberCount}명
         </Text>
+        <Text style={styles.summaryBody}>커피 계좌 {state.accounts.length}개 · 담당자 {state.assignment.name}</Text>
       </DutyMetricSurface>
       <DutyActionRow>
         {coffeeSettlementFilters.map((filter) => (
