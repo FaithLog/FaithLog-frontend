@@ -7,7 +7,7 @@ import {getDemoMissionStatus, getMissionPeriodKeys, MISSIONS, type MissionPeriod
 import {useCompanions} from './CompanionProvider';
 import {companionStyles as s} from './companionStyles';
 
-export function CompanionMissionsPage({onActivity}: {onActivity: (route: 'calendar' | 'devotion' | 'polls' | 'prayers', recordDate?: string) => void}) {
+export function CompanionMissionsPage({onActivity, onQuiz}: {onQuiz?: () => void; onActivity: (route: 'calendar' | 'devotion' | 'polls' | 'prayers', recordDate?: string) => void}) {
  const {state,dispatch,daily,refreshDaily,claimDaily,server,busy,error,serverSnapshot,perform}=useCompanions();
  const [period,setPeriod]=useState<MissionPeriod>('daily');const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{const refresh=()=>{setNow(new Date());void refreshDaily();};let timer:ReturnType<typeof setInterval>|undefined;
@@ -30,6 +30,10 @@ export function CompanionMissionsPage({onActivity}: {onActivity: (route: 'calend
  const ready=missions.filter(m=>statusFor(m.id)==='ready'&&!claimed(m.id));const readyPoints=ready.reduce((sum,m)=>sum+pointsFor(m),0);
  return <View style={s.page}>
   <View style={s.tabBar}>{([['daily','일간'],['weekly','주간'],['monthly','월간']] as const).map(([key,label])=><View key={key} style={s.tab}><Button fullWidth size="compact" accessibilityLabel={`${label} 미션 보기`} onPress={()=>setPeriod(key)} variant={key===period?'primary':'secondary'}>{label}</Button></View>)}</View>
+  {period === 'daily' && onQuiz ? <View style={s.card}>
+   <Text style={s.name}>오늘의 성경 퀴즈</Text>
+   <Button accessibilityLabel="오늘의 성경 퀴즈 열기" onPress={onQuiz}>퀴즈 열기</Button>
+  </View> : null}
   <View style={s.card}>
    <View style={s.between}><Text style={s.eyebrow}>{server&&period!=='daily'?'대상 기간 모은 포인트':period==='daily'?'오늘 모은 포인트':period==='weekly'?'이번 주 모은 포인트':'이번 달 모은 포인트'}</Text><Text style={s.caption}>{earned} / {total}P</Text></View>
    <Text style={s.points}>{earned.toLocaleString()} P</Text>
