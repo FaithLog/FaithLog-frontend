@@ -60,17 +60,38 @@ export function createBibleFriendDrawPool(
   return { entries, totalWeight, rarityWeights };
 }
 
-export const BIBLE_FRIEND_DEFAULT_DRAW_POOL = createBibleFriendDrawPool();
+const tierTickets = {
+  COMMON: 191_061_000, UNCOMMON: 97_500_000, RARE: 50_700_000,
+  EPIC: 31_200_000, UNIQUE: 15_600_000,
+} as const;
+
+function createScheduledDrawPool(winter: boolean): BibleFriendDrawPool {
+  const designWeights: Partial<Record<BibleFriendDesignId, number>> = {
+    [LEGENDARY_CAT_ID]: winter ? 1_300_000 : 3_900_000,
+    'jesus:miracle': 39_000,
+  };
+  for (const id of WINTER_COMPANION_IDS) designWeights[id] = winter ? 1_300_000 : 0;
+
+  for (const [rarity, tickets] of Object.entries(tierTickets)) {
+    const designs = BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.rarity === rarity)
+      .sort((a, b) => a.id < b.id ? -1 : 1);
+    const total = designs.reduce((sum, design) => sum + design.weight / 9899, 0);
+    let cumulative = 0;
+    let allocated = 0;
+    for (const design of designs) {
+      cumulative += design.weight / 9899;
+      const next = Math.floor(tickets * cumulative / total);
+      designWeights[design.id] = next - allocated;
+      allocated = next;
+    }
+  }
+  return createBibleFriendDrawPool({designWeights});
+}
+
+export const BIBLE_FRIEND_DEFAULT_DRAW_POOL = createScheduledDrawPool(false);
 const winterStartsAt = Date.parse('2026-12-01T00:00:00+09:00');
 const winterEndsAt = Date.parse('2027-03-01T00:00:00+09:00');
-const winterPool = createBibleFriendDrawPool({
-  designWeights: Object.fromEntries([
-    ...BIBLE_FRIEND_DESIGN_CATALOG.filter(design => design.id !== LEGENDARY_CAT_ID &&
-      design.styleId !== 'miracle' && !isWinterCompanion(design.id))
-      .map(design => [design.id, design.weight / 9899 * 9699]),
-    ...WINTER_COMPANION_IDS.map(id => [id, 1_300_000]),
-  ]),
-});
+const winterPool = createScheduledDrawPool(true);
 
 export function getBibleFriendDemoDrawPool(now = Date.now()): BibleFriendDrawPool {
   return now >= winterStartsAt && now < winterEndsAt ? winterPool : BIBLE_FRIEND_DEFAULT_DRAW_POOL;

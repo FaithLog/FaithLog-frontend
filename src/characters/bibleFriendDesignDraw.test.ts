@@ -24,30 +24,25 @@ describe('collectible design weights', () => {
     }
   });
 
-  it('uses exactly 54/30/11/4/1 percent tier odds and equal species odds by default', () => {
-    const pool = BIBLE_FRIEND_DEFAULT_DRAW_POOL;
-    expect(pool.totalWeight).toBe(130_000_000);
-    for(const [tier,percent] of Object.entries({COMMON:53.4546,UNCOMMON:29.697,RARE:10.8889,EPIC:3.9596,UNIQUE:0.9899,LEGENDARY:1,MIRACLE:0.01})) {
-      expect(pool.rarityWeights[tier as keyof typeof pool.rarityWeights]/pool.totalWeight*100).toBeCloseTo(percent,8);
+  it('uses the configured tier odds in both seasons', () => {
+    for (const pool of [BIBLE_FRIEND_DEFAULT_DRAW_POOL, getBibleFriendDemoDrawPool(Date.parse('2026-12-25T00:00:00Z'))]) {
+      expect(pool.totalWeight).toBe(390_000_000);
+      for (const [tier,percent] of Object.entries({COMMON:48.99,UNCOMMON:25,RARE:13,EPIC:8,UNIQUE:4,LEGENDARY:1,MIRACLE:0.01})) {
+        expect(pool.rarityWeights[tier as keyof typeof pool.rarityWeights]/pool.totalWeight*100).toBeCloseTo(percent,8);
+      }
     }
-    for (const friendId of new Set(pool.entries.map(design => design.friendId))) {
-      if(friendId==='jesus' || friendId==='legendary-cat') continue;
-      expect(pool.entries.filter(design => design.friendId === friendId)
-        .reduce((sum, design) => sum + design.weight, 0)).toBe(9899000);
-    }
-    expect(getBibleFriendDesignProbability(pool, 'love-otter:unique')).toBeCloseTo(9899 / 13000000);
   });
 
-  it('offers both winter characters at exactly 1% only during the Seoul winter window', () => {
+  it('offers both winter characters at one third of the 1% tier only during the Seoul winter window', () => {
     const poolAt = (date: string) => getBibleFriendDemoDrawPool(Date.parse(date));
     for (const id of ['winter-reindeer:unique', 'winter-owl:unique'] as const) {
       expect(getBibleFriendDesignProbability(poolAt('2026-11-30T14:59:59Z'), id)).toBe(0);
-      expect(getBibleFriendDesignProbability(poolAt('2026-11-30T15:00:00Z'), id)).toBe(.01);
-      expect(getBibleFriendDesignProbability(poolAt('2027-02-28T14:59:59Z'), id)).toBe(.01);
+      expect(getBibleFriendDesignProbability(poolAt('2026-11-30T15:00:00Z'), id)).toBeCloseTo(.01 / 3, 12);
+      expect(getBibleFriendDesignProbability(poolAt('2027-02-28T14:59:59Z'), id)).toBeCloseTo(.01 / 3, 12);
       expect(getBibleFriendDesignProbability(poolAt('2027-02-28T15:00:00Z'), id)).toBe(0);
     }
     const winter = poolAt('2026-12-25T00:00:00Z');
-    expect(getBibleFriendDesignProbability(winter, 'legendary-cat:unique')).toBe(.01);
+    expect(getBibleFriendDesignProbability(winter, 'legendary-cat:unique')).toBeCloseTo(.01 / 3, 12);
     expect(getBibleFriendDesignProbability(winter, 'jesus:miracle')).toBe(.0001);
   });
 
