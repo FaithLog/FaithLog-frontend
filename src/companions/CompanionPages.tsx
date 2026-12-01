@@ -9,8 +9,9 @@ import {type CompanionPage} from './companionModel';
 import {useCompanions} from './CompanionProvider';
 import {companionStyles as s} from './companionStyles';
 
-export function CompanionPages({initialPage, onBack, onActivity, onScrollTop = () => {}, decorationScope, onDragStateChange}: {
+export function CompanionPages({initialPage, onBack, onActivity, onScrollTop = () => {}, decorationScope, onDragStateChange, onQuiz}: {
   decorationScope?: string;
+  onQuiz?: () => void;
   onDragStateChange?: (dragging: boolean) => void;
   onScrollTop?: () => void;
   initialPage: CompanionPage; onBack: () => void;
@@ -51,7 +52,7 @@ export function CompanionPages({initialPage, onBack, onActivity, onScrollTop = (
             {...(onDragStateChange ? {onDragStateChange} : {})}
             onOpen={next => navigateFromGarden(() => {setPage(next); onScrollTop();})} />
         : <CompanionManagePage onRevealDetails={onScrollTop} />}
-    </> : page === 'missions' ? <CompanionMissionsPage onActivity={onActivity} /> : <CompanionDrawPage onManage={() => {setPage('manage'); onScrollTop();}} onMissions={() => {setPage('missions'); onScrollTop();}} />}
+    </> : page === 'missions' ? <CompanionMissionsPage onActivity={onActivity} {...(onQuiz ? {onQuiz} : {})} /> : <CompanionDrawPage onManage={() => {setPage('manage'); onScrollTop();}} onMissions={() => {setPage('missions'); onScrollTop();}} />}
     <Text style={s.caption}>{server ? '포인트와 친구·정원은 계정에 저장돼요.' : '체험 모드 · 포인트와 보유 목록은 현재 로그인 세션에서만 유지돼요.'}</Text>
   </View>;
 }

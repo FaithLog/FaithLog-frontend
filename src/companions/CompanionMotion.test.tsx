@@ -31,6 +31,8 @@ vi.mock('./gardenDecorationCatalog', async importOriginal => {
   const catalog = await importOriginal<typeof import('./gardenDecorationCatalog')>();
   return {...catalog, gardenDecorations: catalog.gardenDecorations.map(item => ({...item, source: () => 1}))};
 });
+vi.mock('../components/IconexIcon', () => ({IconexIcon: () => null}));
+vi.mock('../quiz/quizAssets', () => ({getQuizBookAsset: () => 1}));
 vi.mock('./GardenBackground', () => ({GardenBackground: () => React.createElement('GardenBackground')}));
 vi.mock('react-native-svg', async () => {
   const {createElement} = await import('react');
@@ -135,11 +137,23 @@ describe('companion motion lifecycle', () => {
     await advance(900);
     expect(tree!.root.findAllByType('Sprite' as React.ElementType)[0]!.props.motion).not.toBe('happy');
   });
-  it('keeps home greetings and links to management without exposing care or drag controls', async () => {
+  it('keeps home greetings and shows aligned links to management and the quiz', async () => {
     const open = vi.fn();
-    await act(async () => {tree = create(<CompanionProvider><CompanionGarden mode="home" onOpen={open} /></CompanionProvider>);});
-    const buttons = tree!.root.findAllByType('Button' as React.ElementType);
-    expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['동물 관리 페이지 열기']);
+    const onOpenQuiz = vi.fn();
+    await act(async () => {
+      tree = create(<CompanionProvider><CompanionGarden mode="home" onOpen={open} onOpenQuiz={onOpenQuiz} /></CompanionProvider>);
+    });
+    const buttons = tree!.root.findAllByType('Pressable' as React.ElementType).filter(button =>
+      ['동물 관리 페이지 열기', '오늘의 성경 퀴즈 풀기'].includes(button.props.accessibilityLabel));
+    expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['동물 관리 페이지 열기', '오늘의 성경 퀴즈 풀기']);
+    expect(buttons[0]!.props.style({pressed: false})[0]).toEqual(buttons[1]!.props.style({pressed: false})[0]);
+    expect(buttons[1]!.props.accessibilityHint).toBe('정답당 50에서 200포인트 획득');
+    const home = JSON.stringify(tree!.toJSON());
+    expect(home).not.toContain('퀴즈 정답당');
+    expect(home).toContain('1,200');
+    expect(home).not.toContain('보유 포인트');
+    await act(async () => buttons[1]!.props.onPress());
+    expect(onOpenQuiz).toHaveBeenCalledOnce();
     const animal = tree!.root.findAllByType('View' as React.ElementType).find(node =>
       node.props.testID === 'garden-animal-david-lamb:base');
     expect(animal?.props.onResponderGrant).toBeUndefined();

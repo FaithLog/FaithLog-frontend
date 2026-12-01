@@ -11,12 +11,15 @@ import type {DecorationId} from './gardenDecorationCatalog';
 import type {GardenShopSnapshot} from './companionServerContract';
 import {GardenBackground} from './GardenBackground';
 import {Fragment, useEffect, useRef, useState, type Ref} from 'react';
-import {Alert, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Alert, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {FarmCareButton,FarmHudGauge,FarmHudIcon} from './FarmHudAssets';
 import type {CompanionCareAction} from './companionServerContract';
 import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
 import {Button} from '../components/ui';
-import {colors, typography} from '../theme';
+import {colors, radius, typography} from '../theme';
+import {QUIZ_LEVELS} from '../quiz/bibleQuizApi';
+import {getQuizBookAsset} from '../quiz/quizAssets';
+import {IconexIcon} from '../components/IconexIcon';
 import {companionGardenSlots, type CompanionPage} from './companionModel';
 import {useCompanions} from './CompanionProvider';
 import {GardenAnimal} from './GardenAnimal';
@@ -28,9 +31,10 @@ import {useCompanionMotion} from './useCompanionMotion';
 import {CompanionCareGifts} from './CompanionCareGifts';
 import {getCompanionCareBadges} from './companionCareBadges';
 
-export function CompanionGarden({onOpen, onDragStateChange, decorationScope, mode, leaveEditorRef}: {
+export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorationScope, mode, leaveEditorRef}: {
   mode?: 'home' | 'management';
   onOpen: (page: CompanionPage) => void;
+  onOpenQuiz?: () => void;
   onDragStateChange?: (dragging: boolean) => void;
   decorationScope?: string;
   leaveEditorRef?: Ref<(navigate: () => void) => void>;
@@ -280,8 +284,31 @@ export function CompanionGarden({onOpen, onDragStateChange, decorationScope, mod
       {!photoMode && slots.length === 0 ? <View style={styles.empty}><Text style={styles.helper}>동물 관리에서 함께할 친구를 골라주세요</Text></View> : null}
     </View>
     </GardenPhotoFrame>
-    {previewOnly ? <Button variant="secondary" size="compact" accessibilityLabel="동물 관리 페이지 열기"
-      onPress={() => onOpen('manage')}>동물 관리</Button> : <>
+    {previewOnly ? <>
+      <View style={styles.homeActions}>
+        <Pressable accessibilityRole="button" accessibilityLabel="동물 관리 페이지 열기"
+          onPress={() => onOpen('manage')} style={({pressed}) => [styles.homeAction, pressed && styles.homeActionPressed]}>
+          <FarmHudIcon name="action-pet" size={24} />
+          <Text style={styles.homeActionLabel}>동물 관리</Text>
+        </Pressable>
+        {onOpenQuiz ? <>
+          <Pressable accessibilityRole="button" accessibilityLabel="오늘의 성경 퀴즈 풀기"
+            accessibilityHint={`정답당 ${QUIZ_LEVELS.EASY.points}에서 ${QUIZ_LEVELS.HARD.points}포인트 획득`}
+            onPress={onOpenQuiz} style={({pressed}) => [styles.homeAction, styles.homeQuizAction, pressed && styles.homeActionPressed]}>
+            <Image source={getQuizBookAsset()} style={styles.homeQuizIcon} resizeMode="contain" accessible={false} />
+            <Text style={[styles.homeActionLabel, styles.homeQuizLabel]}>퀴즈 풀기</Text>
+          </Pressable>
+          <View accessible accessibilityLabel={`현재 ${state.points.toLocaleString()} 포인트`}
+            style={[styles.homeAction, styles.homeWallet]}>
+            <IconexIcon name="coins" size={24} color={colors.primary} />
+            <Text adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.7} style={styles.homeWalletValue}>
+              {state.points.toLocaleString()}P
+            </Text>
+          </View>
+        </> : null}
+      </View>
+      {onOpenQuiz ? <Text style={styles.homeQuizReward}>+{QUIZ_LEVELS.EASY.points}~{QUIZ_LEVELS.HARD.points}P</Text> : null}
+    </> : <>
     {mode === 'management' && slots.length > 0 && <View style={styles.selector}>
       <Text style={styles.careName}>돌볼 동물 선택</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.selectorRow}>
@@ -468,6 +495,18 @@ export function CompanionGarden({onOpen, onDragStateChange, decorationScope, mod
 }
 const styles = StyleSheet.create({
   section:{gap:8},
+  homeActions:{flexDirection:'row', alignItems:'stretch', gap:8},
+  homeAction:{flex:1, minWidth:0, minHeight:68, alignItems:'center', justifyContent:'center',
+    gap:5, paddingHorizontal:6, paddingVertical:8, borderRadius:radius.control,
+    borderWidth:1, borderColor:colors.borderSoft, backgroundColor:colors.surface},
+  homeActionPressed:{opacity:0.72},
+  homeActionLabel:{...typography.label,color:colors.textPrimary,fontWeight:'700',textAlign:'center'},
+  homeQuizAction:{backgroundColor:colors.faithSoft,borderColor:colors.mint},
+  homeQuizLabel:{color:colors.faith},
+  homeQuizIcon:{width:24,height:24},
+  homeWallet:{backgroundColor:colors.primarySoft},
+  homeWalletValue:{...typography.label,color:colors.primary,fontWeight:'700',width:'100%',textAlign:'center'},
+  homeQuizReward:{...typography.caption,color:colors.faith,textAlign:'center'},
   selector:{gap:6},
   selectorRow:{gap:8},
   petCard:{width:92,minHeight:84,padding:6,alignItems:'center',borderWidth:1,borderColor:colors.borderSoft,borderRadius:12,backgroundColor:colors.surface},
