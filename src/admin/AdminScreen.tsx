@@ -9376,14 +9376,8 @@ function AdminChargeSettlement({
         <View style={styles.chargeFilterHeader}>
           <View style={styles.headerText}>
             <Text style={styles.sectionTitle}>청구</Text>
-            <Text style={styles.settlementSectionDescription}>필터를 누르면 바로 반영됩니다.</Text>
           </View>
-          <Button
-            accessibilityLabel="관리자 정산 필터 초기화"
-            onPress={onResetFilters}
-            variant="ghost">
-            초기화
-          </Button>
+          <FaithLogHeaderIconButton accessibilityLabel="관리자 정산 필터 초기화" iconName="refresh" onPress={onResetFilters} />
         </View>
         <FigmaSegmentedControl
           items={chargeStatusFilters}

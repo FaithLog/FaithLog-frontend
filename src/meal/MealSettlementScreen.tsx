@@ -230,6 +230,7 @@ export function MealSettlementScreen({
       {state.status === 'success' ? (
         <>
           <DutyMetricSurface label={`${getSettlementFilterLabel(settlementFilter)} 합계`} value={formatWon(state.data.summary.totalAmount)}>
+            <Text style={mealStyles.meta}>대상 {state.data.totalElements}명</Text>
             <Text style={mealStyles.meta}>미납 {formatWon(state.data.summary.unpaidAmount)} · 납부 {formatWon(state.data.summary.paidAmount)}</Text>
             <Text style={mealStyles.meta}>면제 {formatWon(state.data.summary.waivedAmount)} · 취소 {formatWon(state.data.summary.canceledAmount)}</Text>
           </DutyMetricSurface>

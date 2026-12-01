@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   appStateListener: null,
   appState: {currentState: 'active'},
   addUserPollOption: vi.fn(),
+  closeAdminPoll: vi.fn(),
+  closeMealPoll: vi.fn(),
   createPollComment: vi.fn(),
   deletePollComment: vi.fn(),
   fetchCoffeeBrands: vi.fn(),
@@ -121,9 +123,12 @@ vi.mock('../../api/client', () => {
 });
 
 vi.mock('../../api/adminPollApi', () => ({
+  closeAdminPoll: mocks.closeAdminPoll,
   fetchAdminPollMissingMembers: mocks.fetchAdminPollMissingMembers,
   sendAdminPollMissingNotification: mocks.sendAdminPollMissingNotification,
 }));
+
+vi.mock('../../meal/mealApi', () => ({mealApi: {closePoll: mocks.closeMealPoll}}));
 
 vi.mock('../../media/mediaApi', () => ({
   mediaApi: {getAccessUrls: mocks.getAccessUrls},
@@ -135,6 +140,7 @@ vi.mock('../../analytics/useAnalyticsScreen', () => ({
 
 vi.mock('../../analytics/appAnalytics', () => ({
   trackPollResponseComplete: vi.fn(),
+  trackPollCloseComplete: vi.fn(),
 }));
 
 import {FaithLogApiError} from '../../api/client';
@@ -477,6 +483,51 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       '링크 공유',
     ]);
   });
+
+  it.each(['CUSTOM', 'MEAL'])('closes a manageable %s vote only after explicit confirmation', async pollType => {
+    const detail = {...pollDetail('SINGLE'), manageableByMe: true, pollType};
+    const closed = {...detail, status: 'CLOSED'};
+    mocks.fetchPollDetail.mockResolvedValue(detail);
+    mocks.fetchPollResults.mockResolvedValue(pollResults(detail));
+    const close = pollType === 'MEAL' ? mocks.closeMealPoll : mocks.closeAdminPoll;
+    close.mockReset().mockImplementation(async () => {
+      mocks.fetchPollDetail.mockResolvedValue(closed);
+      return closed;
+    });
+    let renderer;
+    await act(async () => {
+      renderer = create(React.createElement(PollScreen, screenProps(detail.id)));
+      await settle();
+    });
+    await act(async () => findByLabel(renderer, '투표 마감').props.onPress());
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => findByLabel(renderer, '투표 마감 취소').props.onPress());
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => findByLabel(renderer, '투표 마감').props.onPress());
+    await act(async () => {
+      await findByLabel(renderer, '투표 마감 확인').props.onPress();
+      await settle();
+    });
+    expect(close).toHaveBeenCalledExactlyOnceWith('A1', 1, detail.id);
+    expect(findAllByLabel(renderer, '투표 마감')).toHaveLength(0);
+  });
+
+  it.each([{status: 'OPEN', manageableByMe: false}, {status: 'SCHEDULED', manageableByMe: true}])(
+    'hides manual closing when the vote is unavailable (%j)', async patch => {
+      const detail = {...pollDetail('SINGLE'), ...patch};
+      mocks.fetchPollDetail.mockResolvedValue(detail);
+      mocks.fetchPollResults.mockResolvedValue(pollResults(detail));
+      let renderer;
+      await act(async () => {
+        renderer = create(React.createElement(PollScreen, screenProps(detail.id)));
+        await settle();
+      });
+      expect(findAllByLabel(renderer, '투표 마감')).toHaveLength(0);
+      if (patch.status === 'SCHEDULED') {
+        expect(renderer.root.findAll(node => node.type === 'Text' && node.children.includes('시작 전'))).toHaveLength(1);
+      }
+    },
+  );
 
   it('places the authorized missing-response reminder beside list and share', async () => {
     const detail = {...pollDetail('SINGLE'), manageableByMe: true};

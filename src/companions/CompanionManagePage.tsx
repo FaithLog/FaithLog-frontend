@@ -10,7 +10,7 @@ import {BibleFriendFarmSprite} from '../characters/BibleFriendFarmSprite';
 import type {CompanionInstance,CompanionSaleAvailability} from './companionServerContract';
 import {FaithLogApiError} from '../api/apiError';
 import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, isWinterCompanion, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
-import {Button, Chip, DangerConfirmSheet, TextField} from '../components/ui';
+import {Button, FaithLogHeaderIconButton, Chip, DangerConfirmSheet, TextField} from '../components/ui';
 import {companionGardenSlots, DEMO_SELL_PRICES, getSellQuote, MAX_GARDEN_FRIENDS, RARITY_LABELS} from './companionModel';
 import {useCompanions} from './CompanionProvider';
 import {companionStyles as s} from './companionStyles';
@@ -39,6 +39,7 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   const [section, setSection] = useState<'friends' | 'backgrounds' | 'legendary-cat'>('friends');
   const [filter, setFilter] = useState<'owned' | 'duplicates' | 'all' | 'unequipped'>('owned');
   const [query, setQuery] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [rarity, setRarity] = useState<BibleFriendRarity | 'all'>('all');
   const [sort, setSort] = useState<'catalog' | 'rarity' | 'count'>('catalog');
   const [selected, setSelected] = useState<BibleFriendDesignId | null>(null);
@@ -223,16 +224,25 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
     </View> : null}
     <View style={s.tabBar}>{([['owned', '보유'], ['duplicates', '중복'], ['unequipped', '미배치'], ['all', '도감']] as const).map(([key, text]) => <View key={key} style={s.tab}><Button fullWidth accessibilityLabel={`${key === 'all' ? '전체 도감' : text} 보기`} onPress={() => {setFilter(key); setPage(0); setSelected(null); setConfirming(false);}} variant={key === filter ? 'primary' : 'secondary'} size="compact">{text}</Button></View>)}</View>
     <TextField label="친구 찾기" accessibilityLabel="동물 이름 또는 의상 검색" placeholder="예: 토끼, 별빛, 유니크" value={query} onChangeText={value => {setQuery(value); setPage(0);}} />
-    <View style={s.filterPanel}>
-      <View style={s.between}><Text style={s.name}>희귀도</Text>{query.trim() || rarity !== 'all' || sort !== 'catalog' ? <Button size="compact" variant="ghost" accessibilityLabel="동물 검색과 등급 필터 초기화" onPress={() => {setQuery('');setRarity('all');setSort('catalog');setPage(0);}}>초기화</Button> : null}</View>
-      <View style={s.row}>{(['all', ...BIBLE_FRIEND_RARITIES] as const).map(value => {
-        const total = BIBLE_FRIEND_DESIGN_CATALOG.filter(d => (value === 'all' || d.rarity === value) && (filter === 'all' || ((state.inventory[d.id] ?? 0) >= (filter === 'duplicates' ? 2 : 1) && (filter !== 'unequipped' || !state.equipped.includes(d.id))))).length;
-        return <Button key={value} size="compact" variant={value === rarity ? 'primary' : 'secondary'} accessibilityLabel={`${value === 'all' ? '전체 등급' : RARITY_LABELS[value]} 필터`} onPress={() => {setRarity(value);setPage(0);}}>{value === 'all' ? '전체' : RARITY_LABELS[value]} {total}</Button>;
-      })}</View>
-      <Text style={s.caption}>정렬 · 배치 중인 친구가 먼저 표시돼요</Text>
-      <View style={s.row}>{([['catalog','기본순'],['rarity','희귀순'],['count','보유 많은 순']] as const).map(([value,label])=><Button key={value} size="compact" variant={value === sort ? 'primary' : 'ghost'} accessibilityLabel={`동물 ${label} 정렬`} onPress={()=>{setSort(value);setPage(0);}}>{label}</Button>)}</View>
+    <View style={s.between}>
+      <Text style={s.caption}>{rarity === 'all' ? '전체 등급' : RARITY_LABELS[rarity]} · {entries.length}종</Text>
+      <View style={s.row}>
+        {query.trim() || rarity !== 'all' || sort !== 'catalog' ? <Button size="compact" variant="ghost" accessibilityLabel="동물 검색과 등급 필터 초기화" onPress={() => {setQuery('');setRarity('all');setSort('catalog');setPage(0);}}>초기화</Button> : null}
+        <FaithLogHeaderIconButton accessibilityLabel="동물 등급 및 정렬 설정"
+          expanded={filtersOpen} iconName="filter" onPress={() => setFiltersOpen(open => !open)} />
+      </View>
     </View>
-    <Text accessibilityLiveRegion="polite" style={s.caption}>{entries.length}종 · 이름을 누르면 상세를 볼 수 있어요.</Text>
+    {filtersOpen ? (
+      <View style={s.filterPanel}>
+        <Text style={s.name}>희귀도</Text>
+        <View style={s.row}>{(['all', ...BIBLE_FRIEND_RARITIES] as const).map(value => {
+          const total = BIBLE_FRIEND_DESIGN_CATALOG.filter(d => (value === 'all' || d.rarity === value) && (filter === 'all' || ((state.inventory[d.id] ?? 0) >= (filter === 'duplicates' ? 2 : 1) && (filter !== 'unequipped' || !state.equipped.includes(d.id))))).length;
+          return <Button key={value} size="compact" variant={value === rarity ? 'primary' : 'secondary'} accessibilityLabel={`${value === 'all' ? '전체 등급' : RARITY_LABELS[value]} 필터`} onPress={() => {setRarity(value);setPage(0);}}>{value === 'all' ? '전체' : RARITY_LABELS[value]} {total}</Button>;
+        })}</View>
+        <Text style={s.caption}>정렬 · 배치 중인 친구가 먼저 표시돼요</Text>
+        <View style={s.row}>{([['catalog','기본순'],['rarity','희귀순'],['count','보유 많은 순']] as const).map(([value,label])=><Button key={value} size="compact" variant={value === sort ? 'primary' : 'ghost'} accessibilityLabel={`동물 ${label} 정렬`} onPress={()=>{setSort(value);setPage(0);}}>{label}</Button>)}</View>
+      </View>
+    ) : null}
     {message ? <Text accessibilityLiveRegion="polite" style={s.message}>{message}</Text> : null}
     {entries.length === 0 ? <View style={s.card}><Text style={s.body}>{query.trim() || rarity !== 'all' ? '조건에 맞는 친구가 없어요' : filter === 'duplicates' ? '정리할 중복 친구가 없어요' : '아직 보유한 친구가 없어요'}</Text></View> : null}
     <View style={s.grid}>{entries.slice(visiblePage * 12, (visiblePage + 1) * 12).map(item => {

@@ -119,6 +119,7 @@ export function FaithLogHeaderIconButton({
   badge = false,
   busy = false,
   disabled = false,
+  expanded,
   iconName,
   onPress,
 }: {
@@ -126,6 +127,7 @@ export function FaithLogHeaderIconButton({
   badge?: boolean;
   busy?: boolean;
   disabled?: boolean;
+  expanded?: boolean;
   iconName: IconexIconName;
   onPress: () => void;
 }) {
@@ -133,7 +135,7 @@ export function FaithLogHeaderIconButton({
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      accessibilityState={{busy, disabled: disabled || busy}}
+      accessibilityState={{busy, disabled: disabled || busy, ...(expanded === undefined ? {} : {expanded})}}
       disabled={disabled || busy}
       onPress={onPress}
       style={({pressed}) => [
