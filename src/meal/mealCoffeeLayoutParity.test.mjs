@@ -72,16 +72,16 @@ describe('meal and coffee duty layout parity', () => {
       /accessibilityLabel="커피 계좌 추가 페이지 열기"[\s\S]*?compact[\s\S]*?label="계좌 추가"/,
     );
     expect(coffeeScreen).toMatch(
-      /accessibilityLabel="커피 정산 새로고침"[\s\S]*?compact[\s\S]*?label="새로고침"/,
+      /accessibilityLabel="커피 정산 새로고침"\s+icon="refresh"/,
     );
     expect(coffeeScreen).toMatch(
-      /accessibilityLabel="커피 투표 목록 새로고침"[\s\S]*?compact[\s\S]*?label="새로고침"/,
+      /accessibilityLabel="커피 투표 목록 새로고침"\s+icon="refresh"/,
     );
     expect(mealPollList).toMatch(
-      /accessibilityLabel="밥 투표 목록 새로고침"[\s\S]*?compact[\s\S]*?label="새로고침"/,
+      /accessibilityLabel="밥 투표 목록 새로고침"\s+icon="refresh"/,
     );
     expect(mealSettlement).toMatch(
-      /accessibilityLabel="밥 정산 새로고침"[\s\S]*?compact[\s\S]*?label="새로고침"/,
+      /accessibilityLabel="밥 정산 새로고침"\s+icon="refresh"/,
     );
   });
 

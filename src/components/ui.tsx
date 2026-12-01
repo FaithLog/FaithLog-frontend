@@ -117,11 +117,15 @@ export function FaithLogHeaderTopRow({
 export function FaithLogHeaderIconButton({
   accessibilityLabel,
   badge = false,
+  busy = false,
+  disabled = false,
   iconName,
   onPress,
 }: {
   accessibilityLabel: string;
   badge?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
   iconName: IconexIconName;
   onPress: () => void;
 }) {
@@ -129,12 +133,17 @@ export function FaithLogHeaderIconButton({
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
+      accessibilityState={{busy, disabled: disabled || busy}}
+      disabled={disabled || busy}
       onPress={onPress}
       style={({pressed}) => [
         styles.faithLogHeaderIconButton,
+        disabled || busy ? styles.disabled : null,
         pressed ? styles.pressed : null,
       ]}>
-      <IconexIcon color={colors.textPrimary} name={iconName} size={20} strokeWidth={1.7} />
+      {busy ? <ActivityIndicator size="small" color={colors.primary} /> : (
+        <IconexIcon color={colors.textPrimary} name={iconName} size={20} strokeWidth={1.7} />
+      )}
       {badge ? <View style={styles.faithLogHeaderIconBadge} /> : null}
     </Pressable>
   );

@@ -742,7 +742,7 @@ function CoffeeSettlementSummary({
       <DutySectionHeader
         action={(
           <DutyActionRow>
-            <DutyActionButton accessibilityLabel="커피 정산 새로고침" compact label="새로고침" onPress={onRefresh} />
+            <DutyActionButton accessibilityLabel="커피 정산 새로고침" icon="refresh" onPress={onRefresh} />
             <DutyActionButton
               accessibilityLabel="커피 전체 미납 알림 보내기 확인 열기"
               busy={reminderState.status === 'sending'}
@@ -1356,14 +1356,7 @@ function CoffeeMenuPickerModal({
           ) : menus.length === 0 ? (
             <View style={styles.menuSheetEmpty}>
               <Text style={styles.summaryBody}>추가할 수 있는 메뉴가 없습니다.</Text>
-              <Pressable
-                accessibilityLabel="커피 메뉴 다시 불러오기"
-                accessibilityRole="button"
-                hitSlop={4}
-                onPress={onRefresh}
-                style={({pressed}) => [styles.pollCreateAddOption, pressed ? styles.pressed : null]}>
-                <Text style={styles.pollCreateAddOptionText}>새로고침</Text>
-              </Pressable>
+              <DutyActionButton accessibilityLabel="커피 메뉴 다시 불러오기" icon="refresh" onPress={onRefresh} />
             </View>
           ) : (
             <FlatList
@@ -1557,7 +1550,7 @@ function CoffeePollManagement({
   return (
     <DutyPageSection>
       <DutySectionHeader
-        action={<DutyActionButton accessibilityLabel="커피 투표 목록 새로고침" compact label="새로고침" onPress={loadPolls} />}
+        action={<DutyActionButton accessibilityLabel="커피 투표 목록 새로고침" icon="refresh" onPress={loadPolls} />}
         description="커피 투표만 관리합니다. 일반 투표와 반복 템플릿은 관리자 화면에서 처리합니다."
         eyebrow="투표 관리"
         title="커피 투표 현황"

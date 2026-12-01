@@ -415,13 +415,12 @@ export function PaymentScreen({
           </FaithLogHeaderTopRow>
           <View style={styles.detailTitleRow}>
             <Text style={styles.figmaTitle}>청구 상세</Text>
-            <Button
+            <FaithLogHeaderIconButton
               accessibilityLabel="납부 목록으로 돌아가기"
               disabled={isPaymentNavigationLocked(actionState.status)}
+              iconName="list"
               onPress={() => setSelectedChargeId(null)}
-              variant="ghost">
-              목록
-            </Button>
+            />
           </View>
         </View>
 

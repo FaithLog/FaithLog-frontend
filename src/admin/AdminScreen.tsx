@@ -190,6 +190,7 @@ import {
   Empty,
   ErrorState,
   Eyebrow,
+  FaithLogHeaderIconButton,
   FaithLogHeaderPillButton,
   FaithLogHeaderTopRow,
   ListRow,
@@ -4835,13 +4836,7 @@ function AdminPollList({
             selected={poll.id === selectedPollId}
           />
         ))}
-        <Pressable
-          accessibilityLabel="투표 목록 다시 불러오기"
-          accessibilityRole="button"
-          onPress={onRefresh}
-          style={({pressed}) => [styles.pollSoftButton, pressed ? styles.pressed : null]}>
-          <Text style={styles.pollSoftButtonText}>새로고침</Text>
-        </Pressable>
+        <FaithLogHeaderIconButton accessibilityLabel="투표 목록 다시 불러오기" iconName="refresh" onPress={onRefresh} />
       </View>
     </>
   );
@@ -15401,21 +15396,6 @@ const styles = StyleSheet.create({
   },
   pollSectionShell: {
     gap: 16,
-  },
-  pollSoftButton: {
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: colors.neutralSoft,
-    borderRadius: radius.control,
-    minHeight: control.compactHeight,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  pollSoftButtonText: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    fontWeight: '600',
   },
   pollSoftPill: {
     alignItems: 'center',
