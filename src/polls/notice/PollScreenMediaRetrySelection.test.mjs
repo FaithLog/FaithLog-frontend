@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   appStateListener: null,
   appState: {currentState: 'active'},
   addUserPollOption: vi.fn(),
+  closeAdminPoll: vi.fn(),
+  closeMealPoll: vi.fn(),
   createPollComment: vi.fn(),
   deletePollComment: vi.fn(),
   fetchCoffeeBrands: vi.fn(),
@@ -84,6 +86,7 @@ vi.mock('../../components/ui', async () => {
     Loading: host('Loading'),
     Offline: host('Offline'),
     PermissionDenied: host('PermissionDenied'),
+    TextField: host('TextField'),
     Title: host('Title'),
   };
 });
@@ -120,9 +123,12 @@ vi.mock('../../api/client', () => {
 });
 
 vi.mock('../../api/adminPollApi', () => ({
+  closeAdminPoll: mocks.closeAdminPoll,
   fetchAdminPollMissingMembers: mocks.fetchAdminPollMissingMembers,
   sendAdminPollMissingNotification: mocks.sendAdminPollMissingNotification,
 }));
+
+vi.mock('../../meal/mealApi', () => ({mealApi: {closePoll: mocks.closeMealPoll}}));
 
 vi.mock('../../media/mediaApi', () => ({
   mediaApi: {getAccessUrls: mocks.getAccessUrls},
@@ -134,6 +140,7 @@ vi.mock('../../analytics/useAnalyticsScreen', () => ({
 
 vi.mock('../../analytics/appAnalytics', () => ({
   trackPollResponseComplete: vi.fn(),
+  trackPollCloseComplete: vi.fn(),
 }));
 
 import {FaithLogApiError} from '../../api/client';
@@ -477,6 +484,51 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
     ]);
   });
 
+  it.each(['CUSTOM', 'MEAL'])('closes a manageable %s vote only after explicit confirmation', async pollType => {
+    const detail = {...pollDetail('SINGLE'), manageableByMe: true, pollType};
+    const closed = {...detail, status: 'CLOSED'};
+    mocks.fetchPollDetail.mockResolvedValue(detail);
+    mocks.fetchPollResults.mockResolvedValue(pollResults(detail));
+    const close = pollType === 'MEAL' ? mocks.closeMealPoll : mocks.closeAdminPoll;
+    close.mockReset().mockImplementation(async () => {
+      mocks.fetchPollDetail.mockResolvedValue(closed);
+      return closed;
+    });
+    let renderer;
+    await act(async () => {
+      renderer = create(React.createElement(PollScreen, screenProps(detail.id)));
+      await settle();
+    });
+    await act(async () => findByLabel(renderer, '투표 마감').props.onPress());
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => findByLabel(renderer, '투표 마감 취소').props.onPress());
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => findByLabel(renderer, '투표 마감').props.onPress());
+    await act(async () => {
+      await findByLabel(renderer, '투표 마감 확인').props.onPress();
+      await settle();
+    });
+    expect(close).toHaveBeenCalledExactlyOnceWith('A1', 1, detail.id);
+    expect(findAllByLabel(renderer, '투표 마감')).toHaveLength(0);
+  });
+
+  it.each([{status: 'OPEN', manageableByMe: false}, {status: 'SCHEDULED', manageableByMe: true}])(
+    'hides manual closing when the vote is unavailable (%j)', async patch => {
+      const detail = {...pollDetail('SINGLE'), ...patch};
+      mocks.fetchPollDetail.mockResolvedValue(detail);
+      mocks.fetchPollResults.mockResolvedValue(pollResults(detail));
+      let renderer;
+      await act(async () => {
+        renderer = create(React.createElement(PollScreen, screenProps(detail.id)));
+        await settle();
+      });
+      expect(findAllByLabel(renderer, '투표 마감')).toHaveLength(0);
+      if (patch.status === 'SCHEDULED') {
+        expect(renderer.root.findAll(node => node.type === 'Text' && node.children.includes('시작 전'))).toHaveLength(1);
+      }
+    },
+  );
+
   it('places the authorized missing-response reminder beside list and share', async () => {
     const detail = {...pollDetail('SINGLE'), manageableByMe: true};
     mocks.fetchPollDetail.mockResolvedValue(detail);
@@ -554,6 +606,9 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       await settle();
     });
     expect(mocks.fetchAdminPollMissingMembers).toHaveBeenCalledWith('A1', 1, detail.id);
+    await act(async () => {
+      findByLabel(renderer, '투표 미응답자 알림 메시지').props.onChangeText('  오늘까지 투표 부탁드려요.  ');
+    });
     const confirm = findByLabel(renderer, '투표 미응답자 알림 보내기 확인');
     await act(async () => {
       await Promise.all([confirm.props.onPress(), confirm.props.onPress()]);
@@ -567,7 +622,7 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       targetWeekStartDate: null,
       targetId: detail.id,
       title: '투표 응답 알림',
-      body: `${detail.title} 투표에 응답해 주세요.`,
+      body: '오늘까지 투표 부탁드려요.',
     });
     expect(rendered(renderer)).toContain('1명 알림 접수 · 1명 제외');
     expect(findAllByLabel(renderer, '투표 미응답자 알림 보내기')).toHaveLength(0);
@@ -601,6 +656,9 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
       await settle();
     });
     await act(async () => {
+      findByLabel(renderer, '투표 미응답자 알림 메시지').props.onChangeText('   ');
+    });
+    await act(async () => {
       await findByLabel(renderer, '투표 미응답자 알림 보내기 확인').props.onPress();
       await settle();
     });
@@ -609,7 +667,10 @@ describe('PollScreen notice media retry preserves unsaved response selection', (
     expect(mocks.sendAdminPollMissingNotification).toHaveBeenCalledWith(
       'A1',
       1,
-      expect.objectContaining({targetUserIds: [12]}),
+      expect.objectContaining({
+        targetUserIds: [12],
+        body: `${detail.title} 투표에 응답해 주세요.`,
+      }),
     );
   });
 

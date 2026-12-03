@@ -994,8 +994,7 @@ describe('MEAL component behavior', () => {
     expect(api.getMySettlement.mock.lastCall[3]).toMatchObject({status: 'PAID', page: 1});
     await press(renderer, '밥 정산 새로고침');
     expect(api.getMySettlement.mock.lastCall[3]).toMatchObject({status: 'PAID', page: 1});
-    await press(renderer, '밥 정산 이전 기록 보기');
-    expect(api.getMySettlement.mock.lastCall[3]).toMatchObject({status: 'PAID', page: 0, includeArchived: true});
+    expect(rendered(renderer)).not.toContain('이전 기록 보기');
     await press(renderer, '밥 정산 전체 보기');
     expect(api.getMySettlement.mock.lastCall[3]).toMatchObject({status: 'ALL', page: 0});
   });

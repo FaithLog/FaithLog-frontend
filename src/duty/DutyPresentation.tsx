@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import {IconexIcon, type IconexIconName} from '../components/IconexIcon';
 import {AppModal} from '../components/AppModal';
 import {colors, control, radius, spacing, typography} from '../theme';
 
@@ -160,6 +161,7 @@ export function DutyActionButton({
   busy = false,
   compact = false,
   disabled = false,
+  icon,
   label,
   onPress,
   selected = false,
@@ -169,11 +171,10 @@ export function DutyActionButton({
   busy?: boolean;
   compact?: boolean;
   disabled?: boolean;
-  label: string;
   onPress: () => void;
   selected?: boolean;
   variant?: DutyActionVariant;
-}) {
+} & ({icon: IconexIconName; label?: never} | {icon?: never; label: string})) {
   const unavailable = disabled || busy;
   return (
     <Pressable
@@ -181,19 +182,19 @@ export function DutyActionButton({
       accessibilityRole="button"
       accessibilityState={{busy, disabled: unavailable, selected}}
       disabled={unavailable}
-      hitSlop={compact ? 8 : 4}
+      hitSlop={icon ? 0 : compact ? 8 : 4}
       onPress={onPress}
       style={({pressed}) => [
         dutyStyles.actionButton,
-        compact ? dutyStyles.compactActionButton : dutyStyles.wideActionButton,
+        icon ? dutyStyles.iconActionButton : compact ? dutyStyles.compactActionButton : dutyStyles.wideActionButton,
         dutyStyles[`${variant}ActionButton`],
         selected ? dutyStyles.selectedActionButton : null,
         unavailable ? dutyStyles.disabled : null,
         pressed ? dutyStyles.pressed : null,
       ]}>
-      <Text style={[dutyStyles.actionButtonText, dutyStyles[`${variant}ActionText`]]}>
-        {label}
-      </Text>
+      {icon ? <IconexIcon name={icon} size={20} strokeWidth={1.7} /> : (
+        <Text style={[dutyStyles.actionButtonText, dutyStyles[`${variant}ActionText`]]}>{label}</Text>
+      )}
     </Pressable>
   );
 }
@@ -244,6 +245,7 @@ export function DutyConfirmSheet({
   children,
   confirmAccessibilityLabel,
   confirmLabel,
+  confirmDisabled = false,
   confirmVariant = 'danger',
   message,
   onCancel,
@@ -256,6 +258,7 @@ export function DutyConfirmSheet({
   cancelLabel?: string;
   confirmAccessibilityLabel: string;
   confirmLabel: string;
+  confirmDisabled?: boolean;
   confirmVariant?: 'danger' | 'primary';
   message: string;
   onCancel: () => void;
@@ -265,7 +268,9 @@ export function DutyConfirmSheet({
 }>) {
   return (
     <AppModal animationType="slide" onRequestClose={onCancel} transparent visible={visible}>
-      <View style={dutyStyles.sheetBackdrop}>
+      <KeyboardAvoidingView
+        behavior={children && Platform.OS === 'ios' ? 'padding' : undefined}
+        style={dutyStyles.sheetBackdrop}>
         <View style={dutyStyles.sheet}>
           <DutySectionHeader description={message} eyebrow="확인" title={title} />
           {children}
@@ -280,13 +285,14 @@ export function DutyConfirmSheet({
             <DutyActionButton
               accessibilityLabel={confirmAccessibilityLabel}
               busy={busy}
+              disabled={confirmDisabled}
               label={busy ? '처리 중...' : confirmLabel}
               onPress={onConfirm}
               variant={confirmVariant}
             />
           </DutyActionRow>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </AppModal>
   );
 }
@@ -301,6 +307,7 @@ export const dutyStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 7,
   },
+  iconActionButton: {width: control.compactHeight, height: control.compactHeight, minWidth: 0, minHeight: 0, padding: 0, paddingHorizontal: 0, paddingVertical: 0, flexShrink: 0},
   actionButtonText: {...typography.label, textAlign: 'center'},
   actionRow: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.gap},
   asyncSurface: {

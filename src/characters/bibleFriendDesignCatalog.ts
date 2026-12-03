@@ -1,6 +1,6 @@
 import type { BibleFriendId } from './bibleFriends';
 
-export const BIBLE_FRIEND_RARITIES = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'UNIQUE', 'MIRACLE'] as const;
+export const BIBLE_FRIEND_RARITIES = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'UNIQUE', 'LEGENDARY', 'MIRACLE'] as const;
 export type BibleFriendRarity = typeof BIBLE_FRIEND_RARITIES[number];
 
 export const BIBLE_FRIEND_DESIGN_STYLES = [
@@ -17,7 +17,13 @@ export const BIBLE_FRIEND_DESIGN_STYLES = [
 ] as const satisfies readonly { id: string; name: string; rarity: BibleFriendRarity; weight: number }[];
 
 export type BibleFriendStyleId = typeof BIBLE_FRIEND_DESIGN_STYLES[number]['id'];
-export type BibleFriendDesignId = `${BibleFriendId}:${BibleFriendStyleId}` | 'jesus:miracle';
+export const LEGENDARY_CAT_ID = 'legendary-cat:unique' as const;
+export const WINTER_COMPANION_IDS = ['winter-reindeer:unique', 'winter-owl:unique'] as const;
+export type WinterCompanionId = typeof WINTER_COMPANION_IDS[number];
+export function isWinterCompanion(id: string): id is WinterCompanionId {
+  return id === WINTER_COMPANION_IDS[0] || id === WINTER_COMPANION_IDS[1];
+}
+export type BibleFriendDesignId = WinterCompanionId | typeof LEGENDARY_CAT_ID | `${BibleFriendId}:${BibleFriendStyleId}` | 'jesus:miracle';
 
 export const BIBLE_FRIEND_DESIGN_SPECIES = [
   { id: 'david-lamb', name: '다윗의 양', uniqueName: '새벽 찬양' },
@@ -37,7 +43,7 @@ export const BIBLE_FRIEND_DESIGN_SPECIES = [
 
 export type BibleFriendDesign = Readonly<{
   id: BibleFriendDesignId;
-  friendId: BibleFriendId | 'jesus';
+  friendId: BibleFriendId | 'jesus' | 'legendary-cat' | 'winter-reindeer' | 'winter-owl';
   styleId: BibleFriendStyleId | 'miracle';
   name: string;
   rarity: BibleFriendRarity;
@@ -52,6 +58,10 @@ export const BIBLE_FRIEND_DESIGN_CATALOG: readonly BibleFriendDesign[] =
     styleId: style.id,
     name: style.id === 'unique' ? friend.uniqueName : `${friend.name} · ${style.name}`,
     rarity: style.rarity,
-    weight: style.weight * 9999,
+    weight: style.weight * 9899,
     animationReady: true,
-  }))), {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true}];
+  }))),
+    {id: LEGENDARY_CAT_ID, friendId: 'legendary-cat', styleId: 'unique', name: '전설 고양이', rarity: 'LEGENDARY', weight: 1300000, animationReady: true},
+    {id: 'winter-reindeer:unique', friendId: 'winter-reindeer', styleId: 'unique', name: '성탄 종소리 순록', rarity: 'LEGENDARY', weight: 0, animationReady: true},
+    {id: 'winter-owl:unique', friendId: 'winter-owl', styleId: 'unique', name: '베들레헴 별 올빼미', rarity: 'LEGENDARY', weight: 0, animationReady: true},
+    {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true}];

@@ -8,9 +8,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  type TextInputSubmitEditingEventData,
+  type TextInputSubmitEditingEvent,
   View,
-  type NativeSyntheticEvent,
 } from 'react-native';
 
 import {colors, control, radius, spacing, typography} from '../theme';
@@ -118,11 +117,17 @@ export function FaithLogHeaderTopRow({
 export function FaithLogHeaderIconButton({
   accessibilityLabel,
   badge = false,
+  busy = false,
+  disabled = false,
+  expanded,
   iconName,
   onPress,
 }: {
   accessibilityLabel: string;
   badge?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  expanded?: boolean;
   iconName: IconexIconName;
   onPress: () => void;
 }) {
@@ -130,12 +135,17 @@ export function FaithLogHeaderIconButton({
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
+      accessibilityState={{busy, disabled: disabled || busy, ...(expanded === undefined ? {} : {expanded})}}
+      disabled={disabled || busy}
       onPress={onPress}
       style={({pressed}) => [
         styles.faithLogHeaderIconButton,
+        disabled || busy ? styles.disabled : null,
         pressed ? styles.pressed : null,
       ]}>
-      <IconexIcon color={colors.textPrimary} name={iconName} size={20} strokeWidth={1.7} />
+      {busy ? <ActivityIndicator size="small" color={colors.primary} /> : (
+        <IconexIcon color={colors.textPrimary} name={iconName} size={20} strokeWidth={1.7} />
+      )}
       {badge ? <View style={styles.faithLogHeaderIconBadge} /> : null}
     </Pressable>
   );
@@ -373,7 +383,7 @@ export function TextField({
   label: string;
   onChangeText: (value: string) => void;
   onSubmitEditing?:
-    | ((event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => void)
+    | ((event: TextInputSubmitEditingEvent) => void)
     | undefined;
   placeholder?: string | undefined;
   returnKeyType?: ReturnKeyTypeOptions;

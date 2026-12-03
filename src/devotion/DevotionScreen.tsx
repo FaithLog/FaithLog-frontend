@@ -28,6 +28,7 @@ import {
 } from '../components/ui';
 import {IconexIcon} from '../components/IconexIcon';
 import {AppModal} from '../components/AppModal';
+import {getMissionPeriodKeys} from '../companions/companionModel';
 import {colors, control, radius, spacing, typography} from '../theme';
 import {formatWon} from '../utils/money';
 import {copyTextToClipboard, formatAccountClipboardText} from '../utils/clipboard';
@@ -53,6 +54,7 @@ type DevotionScreenProps = {
   initialSelectedDate: string | null;
   onOpenAdminMode: () => void;
   onOpenNotifications: () => void;
+  onWeeklySaved: () => void;
   setAuthState: (state: AuthGateState) => void;
   state: AuthenticatedState;
 };
@@ -90,6 +92,7 @@ export function DevotionScreen({
   initialSelectedDate,
   onOpenAdminMode,
   onOpenNotifications,
+  onWeeklySaved,
   setAuthState,
   state,
 }: DevotionScreenProps) {
@@ -201,6 +204,13 @@ export function DevotionScreen({
         return;
       }
 
+      const penaltyRules = fetchPenaltyRules(accessToken, campusId).then(
+        (rules) => ({status: 'success' as const, rules}),
+        (error: unknown) => ({
+          status: 'error' as const,
+          error: toApiError(error, '벌금 규칙을 불러오지 못했습니다.'),
+        }),
+      );
       const preload = preloadedWeekly.current;
       const weekly = preload?.scopeKey === requestedScopeKey
         ? preload.weekly
@@ -223,19 +233,9 @@ export function DevotionScreen({
       setLateMinutesText(String(Math.max(0, weekly.saturdayLateMinutes)));
       setSaveFeedback(null);
       setSubmitConfirmVisible(false);
-      try {
-        const rules = await fetchPenaltyRules(accessToken, campusId);
-
-        if (requestId === latestRequest.current) {
-          setPenaltyRuleState({status: 'success', rules});
-        }
-      } catch (penaltyRuleError) {
-        if (requestId === latestRequest.current) {
-          setPenaltyRuleState({
-            status: 'error',
-            error: toApiError(penaltyRuleError, '벌금 규칙을 불러오지 못했습니다.'),
-          });
-        }
+      const ruleState = await penaltyRules;
+      if (requestId === latestRequest.current) {
+        setPenaltyRuleState(ruleState);
       }
     } catch (error) {
       if (requestId !== latestRequest.current) {
@@ -400,9 +400,20 @@ export function DevotionScreen({
         scopeKey: `${campusId}:${selectedWeekStart}`,
         weekly: nextWeekly,
       });
-      setFormChecks(normalizeWeekChecks(nextWeekly));
+      const savedChecks = normalizeWeekChecks(nextWeekly);
+      setFormChecks(savedChecks);
       setLateMinutesText(String(Math.max(0, nextWeekly.saturdayLateMinutes)));
-      setSaveFeedback(submit ? '제출 완료' : '임시저장 완료');
+      const today = getMissionPeriodKeys(new Date()).daily;
+      const todayCheck = savedChecks.find(({recordDate}) => recordDate === today);
+      const hasDailyMissionCheck = todayCheck && (
+        todayCheck.quietTimeChecked || todayCheck.prayerChecked || todayCheck.bibleReadingChecked
+      );
+      setSaveFeedback(
+        submit ? '제출 완료' : hasDailyMissionCheck
+          ? '임시저장 완료 · 미션에서 오늘 보상을 확인할 수 있어요'
+          : '임시저장 완료',
+      );
+      onWeeklySaved();
       if (submit) {
         setSubmitConfirmVisible(false);
       }

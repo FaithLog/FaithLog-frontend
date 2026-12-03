@@ -203,7 +203,6 @@ export function CoffeeDutyScreen({
   const [settlementLoading, setSettlementLoading] = useState(false);
   const [settlementError, setSettlementError] = useState<string | null>(null);
   const settlementRequest = useRef(0);
-  const [settlementIncludeArchived, setSettlementIncludeArchived] = useState(false);
   const [title, setTitle] = useState(DEFAULT_COFFEE_POLL_TITLE);
   const [pollNotice, setPollNotice] = useState('');
   const [pollNoticeImages, setPollNoticeImages] = useState<MediaUploadItem[]>([]);
@@ -241,7 +240,7 @@ export function CoffeeDutyScreen({
   const load = async (
     ownedCoffeeAccountIdsOverride?: Set<number>,
     settlementQuery: {includeArchived: boolean; page: number; status?: DutySettlementFilter} = {
-      includeArchived: settlementIncludeArchived,
+      includeArchived: false,
       page: settlementPage,
       status: settlementFilter,
     },
@@ -342,7 +341,7 @@ export function CoffeeDutyScreen({
     }
   };
 
-  const loadSettlement = async (status = settlementFilter, nextPage = settlementPage, includeArchived = settlementIncludeArchived) => {
+  const loadSettlement = async (status = settlementFilter, nextPage = settlementPage) => {
     if (loadState.status !== 'ready') return;
     const request = ++settlementRequest.current;
     const isCurrent = () => request === settlementRequest.current && reminderMounted.current &&
@@ -352,7 +351,7 @@ export function CoffeeDutyScreen({
     try {
       const token = await resolveAccessToken(setAuthState);
       if (!token || !isCurrent()) return;
-      const charges = await fetchCoffeeChargeSummary(token, campusId, selectedAccountId, {includeArchived, page: nextPage, status});
+      const charges = await fetchCoffeeChargeSummary(token, campusId, selectedAccountId, {includeArchived: false, page: nextPage, status});
       if (!isCurrent()) return;
       setLoadState((current) => current.status === 'ready' ? {...current, charges} : current);
     } catch (error) {
@@ -372,7 +371,6 @@ export function CoffeeDutyScreen({
     const emptyKnownOwnedCoffeeAccountIds = new Set<number>();
     setSettlementPage(0);
     setSettlementFilter('UNPAID');
-    setSettlementIncludeArchived(false);
     setKnownOwnedCoffeeAccountIds(emptyKnownOwnedCoffeeAccountIds);
     void load(emptyKnownOwnedCoffeeAccountIds, {includeArchived: false, page: 0, status: 'UNPAID'});
   }, [campusId, reminderGate, reminderScope, state.user.id]);
@@ -638,18 +636,12 @@ export function CoffeeDutyScreen({
               onConfirmReminder={() => void sendCoffeeReminder()}
               onOpenReminder={() => setReminderConfirmVisible(true)}
               onRefresh={() => void loadSettlement()}
-              onSetIncludeArchived={(includeArchived) => {
-                setSettlementPage(0);
-                setSettlementIncludeArchived(includeArchived);
-                void loadSettlement(settlementFilter, 0, includeArchived);
-              }}
               onSetPage={(nextPage) => {
                 setSettlementPage(nextPage);
                 void loadSettlement(settlementFilter, nextPage);
               }}
               reminderConfirmVisible={reminderConfirmVisible}
               reminderState={reminderState}
-              includeArchived={settlementIncludeArchived}
               state={loadState}
             />
           ) : null}
@@ -717,12 +709,10 @@ function CoffeeSettlementSummary({
   loading,
   error,
   onSetFilter,
-  includeArchived,
   onCancelReminder,
   onConfirmReminder,
   onOpenReminder,
   onRefresh,
-  onSetIncludeArchived,
   onSetPage,
   reminderConfirmVisible,
   reminderState,
@@ -732,12 +722,10 @@ function CoffeeSettlementSummary({
   loading: boolean;
   error: string | null;
   onSetFilter: (status: DutySettlementFilter) => void;
-  includeArchived: boolean;
   onCancelReminder: () => void;
   onConfirmReminder: () => void;
   onOpenReminder: () => void;
   onRefresh: () => void;
-  onSetIncludeArchived: (includeArchived: boolean) => void;
   onSetPage: (page: number) => void;
   reminderConfirmVisible: boolean;
   reminderState: CoffeeReminderState;
@@ -754,7 +742,7 @@ function CoffeeSettlementSummary({
       <DutySectionHeader
         action={(
           <DutyActionRow>
-            <DutyActionButton accessibilityLabel="커피 정산 새로고침" compact label="새로고침" onPress={onRefresh} />
+            <DutyActionButton accessibilityLabel="커피 정산 새로고침" icon="refresh" onPress={onRefresh} />
             <DutyActionButton
               accessibilityLabel="커피 전체 미납 알림 보내기 확인 열기"
               busy={reminderState.status === 'sending'}
@@ -770,16 +758,10 @@ function CoffeeSettlementSummary({
       />
       <DutyMetricSurface label={`${getCoffeeSettlementFilterLabel(settlementFilter)} 합계`} value={loading ? '조회 중' : error ? '확인 필요' : formatWon(amount)}>
         <Text style={styles.summaryBody}>
-          {getCoffeeSettlementFilterLabel(settlementFilter)} 내역 {memberCount}명 · 커피 계좌 {state.accounts.length}개 · 담당자 {state.assignment.name}
+          대상 {memberCount}명
         </Text>
+        <Text style={styles.summaryBody}>커피 계좌 {state.accounts.length}개 · 담당자 {state.assignment.name}</Text>
       </DutyMetricSurface>
-      <DutyActionButton
-        accessibilityLabel={includeArchived ? '커피 정산 최근 기록 보기' : '커피 정산 이전 기록 보기'}
-        compact
-        label={includeArchived ? '최근 기록 보기' : '이전 기록 보기'}
-        onPress={() => onSetIncludeArchived(!includeArchived)}
-        variant="secondary"
-      />
       <DutyActionRow>
         {coffeeSettlementFilters.map((filter) => (
           <DutyActionButton
@@ -1375,14 +1357,7 @@ function CoffeeMenuPickerModal({
           ) : menus.length === 0 ? (
             <View style={styles.menuSheetEmpty}>
               <Text style={styles.summaryBody}>추가할 수 있는 메뉴가 없습니다.</Text>
-              <Pressable
-                accessibilityLabel="커피 메뉴 다시 불러오기"
-                accessibilityRole="button"
-                hitSlop={4}
-                onPress={onRefresh}
-                style={({pressed}) => [styles.pollCreateAddOption, pressed ? styles.pressed : null]}>
-                <Text style={styles.pollCreateAddOptionText}>새로고침</Text>
-              </Pressable>
+              <DutyActionButton accessibilityLabel="커피 메뉴 다시 불러오기" icon="refresh" onPress={onRefresh} />
             </View>
           ) : (
             <FlatList
@@ -1576,7 +1551,7 @@ function CoffeePollManagement({
   return (
     <DutyPageSection>
       <DutySectionHeader
-        action={<DutyActionButton accessibilityLabel="커피 투표 목록 새로고침" compact label="새로고침" onPress={loadPolls} />}
+        action={<DutyActionButton accessibilityLabel="커피 투표 목록 새로고침" icon="refresh" onPress={loadPolls} />}
         description="커피 투표만 관리합니다. 일반 투표와 반복 템플릿은 관리자 화면에서 처리합니다."
         eyebrow="투표 관리"
         title="커피 투표 현황"

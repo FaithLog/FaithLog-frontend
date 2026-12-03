@@ -41,7 +41,6 @@ export function MealPollListScreen({
   const {scopeIsCommitted, tracker} = useMealRequestTracker(`campus:${campusId}/meal-polls`);
   const [state, setState] = useState<MealLoadState<MealPollList>>({status: 'loading'});
   const [chargeFilter, setChargeFilter] = useState<MealPollChargeFilter>('ALL');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(0);
   const visiblePolls = useMemo(() => {
     if (state.status !== 'success') return [];
@@ -61,7 +60,7 @@ export function MealPollListScreen({
     const {accessToken, identity} = access.request;
     try {
       const result = await api.listPolls(accessToken, campusId, {
-        includeArchived,
+        includeArchived: false,
         page,
         size: DEFAULT_PAGE_SIZE,
         sort: 'createdAt,desc',
@@ -72,7 +71,7 @@ export function MealPollListScreen({
       const apiError = getCurrentMealRequestError({error, fallback: '밥 투표 목록을 불러오지 못했습니다.', identity, onSessionExpired, tracker});
       if (apiError) setState({status: 'error', error: apiError});
     }
-  }, [api, campusId, includeArchived, onSessionExpired, page, tracker]);
+  }, [api, campusId, onSessionExpired, page, tracker]);
 
   useEffect(() => {
     void load();
@@ -83,20 +82,10 @@ export function MealPollListScreen({
   return (
     <DutyPageSection>
       <DutySectionHeader
+        action={<DutyActionButton accessibilityLabel="밥 투표 목록 새로고침" icon="refresh" onPress={() => void load()} />}
         description="진행 중인 투표와 지난 투표를 한곳에서 확인할 수 있어요."
         eyebrow="밥 투표 관리"
         title="투표 목록"
-      />
-      <DutyActionButton accessibilityLabel="밥 투표 목록 새로고침" compact label="새로고침" onPress={() => void load()} />
-      <DutyActionButton
-        accessibilityLabel={includeArchived ? '밥 투표 최근 기록 보기' : '밥 투표 이전 기록 보기'}
-        compact
-        label={includeArchived ? '최근 기록 보기' : '이전 기록 보기'}
-        onPress={() => {
-          setPage(0);
-          setIncludeArchived((current) => !current);
-        }}
-        variant="secondary"
       />
       {state.status === 'loading' ? <MealLoading label="밥 투표를 불러오는 중" /> : null}
       {state.status === 'error' ? <MealErrorState error={state.error} onRetry={load} /> : null}

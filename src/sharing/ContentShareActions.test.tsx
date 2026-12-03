@@ -6,6 +6,7 @@ vi.mock('react-native', async () => {
   const host = (name: string) => ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) =>
     ReactModule.createElement(name, props, children);
   return {
+    ActivityIndicator: host('ActivityIndicator'),
     Alert: {alert: vi.fn()},
     Image: host('Image'),
     Modal: host('Modal'),
@@ -17,8 +18,10 @@ vi.mock('react-native', async () => {
     View: host('View'),
   };
 });
+vi.mock('../components/IconexIcon', () => ({IconexIcon: () => null}));
 vi.mock('../theme', () => ({
   colors: {background: '#f7f8fa', border: '#ddd', primary: '#38f', primarySoft: '#eef', surface: '#fff', text: '#111', textSecondary: '#555'},
+  control: {compactHeight: 44},
   radius: {control: 12},
   spacing: {gap: 8},
 }));

@@ -13,10 +13,12 @@ vi.mock('../components/ui', async () => {
   const {createElement} = await import('react');
   const host = (name: string) => ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) => createElement(name, props, children);
   const Button = host('Button');
-  return {Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
+  return {FaithLogHeaderIconButton: Button, Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
 });
 vi.mock('../characters/BibleFriendDesignSprite', async () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
+vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
 vi.mock('./GardenBackground', () => ({GardenBackground: (props: Record<string, unknown>) => React.createElement('GardenBackground', props)}));
+vi.mock('./FarmHudAssets', () => ({FarmHudIcon: () => null}));
 vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete: () => void}) => React.createElement('DrawScene', props)}));
 
 
@@ -24,6 +26,7 @@ const auth=vi.hoisted(()=>({token:''}));
 vi.mock('../api/tokenStorage',()=>({getAuthSessionGeneration:()=>1,getStoredAuthSession:async()=>({generation:1,accessToken:auth.token,refreshToken:null}),isAccessTokenOwnedByAuthSession:async()=>true,isAuthSessionRequestAllowed:()=>true,isAuthSessionGenerationCurrent:()=>true,saveTokens:vi.fn()}));
 import {createCompanionServerApi} from './companionServerApi';
 import {CompanionProvider} from './CompanionProvider';
+vi.mock('./CompanionGarden', () => ({CompanionGarden: () => null}));
 import {CompanionPages} from './CompanionPages';
 import {saveDevotionDailyCheck,saveWeeklyDevotion} from '../api/client';
 import type {PendingStorage} from './companionServerContract';
@@ -41,9 +44,37 @@ afterEach(async()=>{if(tree)await act(async()=>tree!.unmount());tree=undefined;v
 beforeAll(()=>{if(baseUrl){vi.stubEnv('EXPO_PUBLIC_API_BASE_URL',baseUrl);vi.stubEnv('EXPO_PUBLIC_APP_ENV','local');vi.stubEnv('EXPO_PUBLIC_MOCK_MODE','false');}});
 afterAll(()=>vi.unstubAllEnvs());
 describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP adapter',()=>{
+ it('persists care reminder opt-in and isolates accounts', async () => {
+  const token = await login(0);
+  const owner = createCompanionServerApi(fixtures[0]!.campus, async () => token, memory());
+  const otherToken = await login(1);
+  const other = createCompanionServerApi(fixtures[1]!.campus, async () => otherToken, memory());
+  expect(await owner.careReminder!.load()).toBe(false);
+  expect(await owner.careReminder!.setEnabled(true)).toBe(true);
+  expect(await owner.careReminder!.load()).toBe(true);
+  expect(await other.careReminder!.load()).toBe(false);
+  expect(await owner.careReminder!.setEnabled(false)).toBe(false);
+  expect(await owner.careReminder!.load()).toBe(false);
+ });
+
  it('settles sales/attendance/calendar/submission and restores timed-out draws with the same key',async()=>{
   const token=await login(0);const f=fixtures[0]!;const storage=memory();const api=createCompanionServerApi(f.campus,async()=>token,storage);
-  let s=await api.load();expect(s.balance).toBe(1000);expect(s.inventory['david-lamb:base']).toBe(3);expect(s.catalog).toHaveLength(131);expect(s.prices.COMMON).toBe(10);expect(s.prices.MIRACLE).toBe(1000000);expect(s.pool?.poolVersion).toBe('standard-v2');expect(s.pool!.entries.find(e=>e.designId==='jesus:miracle')!.weight/s.pool!.totalWeight).toBe(0.0001);
+  const fetchSnapshot = globalThis.fetch;
+  let inventoryStarted = false;
+  let inventoryStartedBeforeGardenResponse = false;
+  const snapshotSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/api/v1/companions/me/inventory') inventoryStarted = true;
+    const response = await fetchSnapshot(input, init);
+    if (url.pathname === '/api/v1/companions/me/garden') {
+      inventoryStartedBeforeGardenResponse = inventoryStarted;
+    }
+    return response;
+  });
+  let s = await api.load();
+  snapshotSpy.mockRestore();
+  expect(inventoryStartedBeforeGardenResponse).toBe(true);
+  expect(s.balance).toBe(1000);expect(s.inventory['david-lamb:base']).toBe(3);expect(s.catalog).toHaveLength(131);expect(s.prices.COMMON).toBe(10);expect(s.prices.MIRACLE).toBe(1000000);expect(s.pool?.poolVersion).toBe('standard-v2');expect(s.pool!.entries.find(e=>e.designId==='jesus:miracle')!.weight/s.pool!.totalWeight).toBe(0.0001);
   const stale=s.garden;
   await api.garden({version:stale.version,backgroundId:'meadow',placements:[{slot:1,designId:'david-lamb:base',x:.2,y:.8}]});
   await expect(api.garden({...stale,placements:[]})).rejects.toMatchObject({detail:{status:409}});
@@ -54,28 +85,280 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   await expect(api.claim('prayer')).rejects.toMatchObject({detail:{status:409}});
   const today=s.daily.recordDate;await saveDevotionDailyCheck(token,f.campus,today,{quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false});
   await api.claim('prayer');await api.claim('prayer');s=await api.load();expect(s.balance).toBe(1060);
+  expect(s.periods.missions.find(m=>m.mission==='WEEKLY_NO_PENALTY')?.points).toBe(100);
+  expect(s.periods.missions.find(m=>m.mission==='WEEKLY_PRAYER_TOPIC')).toMatchObject({points:50,status:'INCOMPLETE'});
   const monday=s.periods.missions.find(m=>m.mission==='WEEKLY_SUBMISSION')!.periodStart;
   await saveWeeklyDevotion(token,f.campus,monday,{submit:true,saturdayLateMinutes:0,dailyChecks:[{recordDate:today,quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false}]});
-  await api.claim('submission');s=await api.load();expect(s.balance).toBe(1160);
+  const snacksBefore = (await api.gardenRewards!.load()).supplies.snacks;
+  await api.claim('submission');s=await api.load();expect(s.balance).toBe(1180);
+  await api.claim('submission');
+  expect((await api.gardenRewards!.load()).supplies.snacks).toBe(snacksBefore + 1);
   const initialQuantity=Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0);const initialHistory=s.history.length;
   const actualFetch=globalThis.fetch;let drop=true;const keys:string[]=[];
   vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{const url=String(input);if(!url.startsWith(baseUrl!))throw new Error('Non-QA network blocked');const response=await actualFetch(input,init);if(url.endsWith('/companions/me/draws')&&init?.method==='POST'){keys.push(new Headers(init.headers).get('Idempotency-Key')!);if(drop){drop=false;throw new TypeError('test-only lost response after commit');}}return response;});
   await expect(api.draw(1)).rejects.toBeDefined();expect(await storage.get()).not.toBeNull();
   const reloaded=createCompanionServerApi(f.campus,async()=>token,storage);s=await reloaded.load();
-  expect(s.balance).toBe(1060);expect(Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0)).toBe(initialQuantity+1);expect(s.history).toHaveLength(initialHistory+1);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);expect(await storage.get()).toBeNull();
-  const result=await reloaded.draw(10);expect(result.designIds).toHaveLength(10);s=await reloaded.load();expect(s.balance).toBe(60);expect(s.history).toHaveLength(initialHistory+2);
+  expect(s.balance).toBe(1080);expect(Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0)).toBe(initialQuantity+1);expect(s.history).toHaveLength(initialHistory+1);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);expect(await storage.get()).toBeNull();
+  const result=await reloaded.draw(10);expect(result.designIds).toHaveLength(10);s=await reloaded.load();expect(s.balance).toBe(80);expect(s.history).toHaveLength(initialHistory+2);
  },120_000);
  it('renders actual server missions, persists a claimed monthly reward after remount and isolates accounts',async()=>{
   const token=await login(1);const f=fixtures[1]!;const storage=memory();const api=createCompanionServerApi(f.campus,async()=>token,storage);
   await act(async()=>{tree=create(<CompanionProvider api={api} key="account-two"><CompanionPages initialPage="missions" onBack={()=>{}} onActivity={()=>{}} /></CompanionProvider>);});
   await ready(()=>expect(button('출석 보상 받기')?.props.disabled).toBe(false));expect(text()).not.toContain('1,200');
   await press('월간 미션 보기');await press('경건 체크 모두 제출 보상 받기');
-  await ready(()=>expect(button('경건 체크 모두 제출 수령 완료')?.props.disabled).toBe(true));expect(text()).toContain('300');
+  await ready(()=>expect(button('경건 체크 모두 제출 수령 완료')?.props.disabled).toBe(true));expect(text()).toContain('500');
   await act(async()=>tree!.unmount());tree=undefined;
   const fresh=createCompanionServerApi(f.campus,async()=>token,storage);
   await act(async()=>{tree=create(<CompanionProvider api={fresh} key="account-two-relogin"><CompanionPages initialPage="missions" onBack={()=>{}} onActivity={()=>{}} /></CompanionProvider>);});
-  await ready(()=>expect(button('출석 보상 받기')?.props.disabled).toBe(false));await press('월간 미션 보기');expect(button('경건 체크 모두 제출 수령 완료')?.props.disabled).toBe(true);expect((await fresh.load()).balance).toBe(1300);
+  await ready(()=>expect(button('출석 보상 받기')?.props.disabled).toBe(false));await press('월간 미션 보기');expect(button('경건 체크 모두 제출 수령 완료')?.props.disabled).toBe(true);expect((await fresh.load()).balance).toBe(1500);
   await expect(fresh.garden({version:0,backgroundId:null,placements:[{slot:1,designId:'david-lamb:base',x:.5,y:.5}]})).rejects.toMatchObject({detail:{status:403}});
   const wrong=createCompanionServerApi(fixtures[0]!.campus,async()=>token,memory());await expect(wrong.load()).rejects.toMatchObject({detail:{status:403}});
  },120_000);
+});
+
+
+describe.skipIf(!baseUrl)('real owned-instance care and evolution HTTP contract',()=>{
+ it('persists two UUID-distinct pets, five actions, evolution, cooldowns and ownership', async()=>{
+  const token=await login(2);
+  const owner=fixtures[2]!;
+  const api=createCompanionServerApi(owner.campus,async()=>token,memory());
+  const initial=await api.load();
+  const owned=await api.instancesByDesign!('david-lamb:base',0);
+  expect(owned).toHaveLength(2);
+  const readyPet=owned.find(pet=>pet.canEvolve);
+  const otherPet=owned.find(pet=>pet.instanceId!==readyPet?.instanceId);
+  expect(readyPet).toMatchObject({level:1,growthXp:300,careDays:3});
+  expect(otherPet).toMatchObject({level:1,growthXp:0});
+  expect(readyPet!.instanceId).not.toBe(otherPet!.instanceId);
+  expect(readyPet?.affectionPeak).toBe(30);
+  expect(await api.gardenRewards!.rename(readyPet!.instanceId, '별빛')).toMatchObject({nickname: '별빛', peak: 30});
+  await expect(api.gardenRewards!.rename(otherPet!.instanceId, '아직 잠김')).rejects.toBeDefined();
+  expect((await api.instancesByDesign!('david-lamb:base', 0)).find(pet => pet.instanceId === readyPet!.instanceId)?.nickname).toBe('별빛');
+
+  const garden=await api.garden({
+   version:initial.garden.version,backgroundId:null,
+   placements:[
+    {slot:1,designId:'david-lamb:base',x:0.2,y:0.4,instanceId:readyPet!.instanceId},
+    {slot:2,designId:'david-lamb:base',x:0.8,y:0.4,instanceId:otherPet!.instanceId},
+   ],
+  });
+  expect(garden.placements.map(p=>p.instanceId)).toEqual([readyPet!.instanceId,otherPet!.instanceId]);
+  expect((await api.instances!()).map(p=>p.instanceId)).toEqual([readyPet!.instanceId,otherPet!.instanceId]);
+
+  const evolved=await api.evolveInstance!(readyPet!.instanceId,readyPet!.version,'qa-361-evolve');
+  expect(evolved).toMatchObject({level:2,version:readyPet!.version+1,growthXp:300});
+  const replay=await api.evolveInstance!(readyPet!.instanceId,readyPet!.version,'qa-361-evolve');
+  expect(replay).toEqual(evolved);
+  await expect(api.evolveInstance!(readyPet!.instanceId,readyPet!.version,'qa-361-evolve-stale'))
+   .rejects.toMatchObject({detail:{status:409}});
+
+  let current=evolved;
+  let firstFeed:typeof evolved|undefined;
+  for(const action of ['FEED','PET','PLAY','CLEAN','SLEEP'] as const){
+   const updated=await api.careInstance!(
+    readyPet!.instanceId,action,current.version,`qa-361-care-${action}`);
+   expect(updated.version).toBe(current.version+1);
+   expect(updated.level).toBe(2);
+   expect(updated.growthXp).toBeGreaterThanOrEqual(current.growthXp);
+   if(action==='FEED'){
+    expect(updated.stats.satiety).toBeGreaterThanOrEqual(current.stats.satiety);
+    firstFeed=updated;
+   }
+   if(action==='CLEAN')expect(updated.stats.cleanliness).toBeGreaterThanOrEqual(current.stats.cleanliness);
+   current=updated;
+  }
+  expect(await api.careInstance!(readyPet!.instanceId,'FEED',evolved.version,'qa-361-care-FEED'))
+   .toEqual(firstFeed);
+  await expect(api.careInstance!(readyPet!.instanceId,'FEED',current.version,'qa-361-care-too-soon'))
+   .rejects.toMatchObject({detail:{status:409}});
+
+  const visible=await api.instances!();
+  expect(visible).toHaveLength(2);
+  expect(visible[0]).toMatchObject({instanceId:readyPet!.instanceId,level:2,version:current.version});
+  expect(visible[1]).toMatchObject({instanceId:otherPet!.instanceId,level:1});
+  const anotherToken=await login(1);
+  const another=createCompanionServerApi(fixtures[1]!.campus,async()=>anotherToken,memory());
+  await expect(another.careInstance!(readyPet!.instanceId,'FEED',current.version,'qa-361-other-owner'))
+   .rejects.toMatchObject({detail:{status:403}});
+ },120_000);
+
+ it('credits a care gift once and enforces the account daily limit', async()=>{
+  const owner=fixtures[3]!;
+  const token=await login(3);
+  const api=createCompanionServerApi(owner.campus,async()=>token,memory());
+  const [pet]=await api.instancesByDesign!('david-lamb:base',0);
+  const id=pet!.instanceId;
+  expect(await api.careGifts!(id)).toEqual([
+   {milestone:3,shards:1,status:'READY'},
+   {milestone:7,shards:2,status:'READY'},
+   {milestone:14,shards:3,status:'LOCKED'},
+  ]);
+  expect(await api.growthShards!()).toBe(0);
+
+  const claimed=await api.claimCareGift!(id,3);
+  expect(claimed).toEqual([
+   {milestone:3,shards:1,status:'CLAIMED'},
+   {milestone:7,shards:2,status:'TOMORROW'},
+   {milestone:14,shards:3,status:'LOCKED'},
+  ]);
+  expect(await api.claimCareGift!(id,3)).toEqual(claimed);
+  await expect(api.claimCareGift!(id,7)).rejects.toMatchObject({detail:{status:409}});
+  expect(await api.growthShards!()).toBe(1);
+  expect(await api.careGifts!(id)).toEqual(claimed);
+
+  const anotherToken=await login(1);
+  const another=createCompanionServerApi(fixtures[1]!.campus,async()=>anotherToken,memory());
+  await expect(another.careGifts!(id)).rejects.toMatchObject({detail:{status:403}});
+  await expect(another.claimCareGift!(id,3)).rejects.toMatchObject({detail:{status:403}});
+ },120_000);
+
+ it('persists final evolution through a fresh client and blocks further evolution',async()=>{
+  const owner=fixtures[3]!;
+  const token=await login(3);
+  const api=createCompanionServerApi(owner.campus,async()=>token,memory());
+  const initial=await api.load();
+  const [pet]=await api.instancesByDesign!('david-lamb:base',0);
+  expect(pet).toMatchObject({level:1,growthXp:1000,careDays:10,canEvolve:true});
+  const id=pet!.instanceId;
+  await api.garden({
+   version:initial.garden.version,backgroundId:null,
+   placements:[{slot:1,designId:'david-lamb:base',instanceId:id,x:0.5,y:0.5}],
+  });
+
+  const levelTwo=await api.evolveInstance!(id,pet!.version,'qa-368-level-two');
+  expect(levelTwo).toMatchObject({level:2,canEvolve:true});
+  const levelThree=await api.evolveInstance!(id,levelTwo.version,'qa-368-level-three');
+  expect(levelThree).toMatchObject({
+   level:3,growthXp:1000,version:levelTwo.version+1,canEvolve:false,
+  });
+  expect(await api.evolveInstance!(id,levelTwo.version,'qa-368-level-three')).toEqual(levelThree);
+  await expect(api.evolveInstance!(id,levelThree.version,'qa-368-beyond-final'))
+   .rejects.toMatchObject({detail:{status:409}});
+
+  const freshToken=await login(3);
+  const fresh=createCompanionServerApi(owner.campus,async()=>freshToken,memory());
+  expect(await fresh.instances!()).toMatchObject([
+   {instanceId:id,level:3,version:levelThree.version,canEvolve:false},
+  ]);
+ },120_000);
+
+});
+
+describe.skipIf(!baseUrl)('real garden shop HTTP contract', () => {
+ it('debits once and restores purchased ownership across new sessions', async () => {
+  const token = await login(1);
+  const campus = fixtures[1]!.campus;
+  const api = createCompanionServerApi(campus, async () => token, memory());
+  const initial = await api.loadGardenShop!();
+  const id = 'seed-dish';
+  expect(initial.items).toHaveLength(50);
+  expect(initial.items.find(item => item.id === id)).toEqual({id, price: 100, owned: false});
+  await expect(api.purchaseGardenDecoration!(id, 200)).rejects.toMatchObject({detail: {status: 409}});
+  expect((await api.loadGardenShop!()).balance).toBe(initial.balance);
+  const purchased = await api.purchaseGardenDecoration!(id, 100);
+  expect(purchased.balance).toBe(initial.balance - 100);
+  expect(purchased.items.find(item => item.id === id)?.owned).toBe(true);
+  const freshToken = await login(1);
+  const fresh = createCompanionServerApi(campus, async () => freshToken, memory());
+  expect(await fresh.loadGardenShop!()).toEqual(purchased);
+  expect(await fresh.purchaseGardenDecoration!(id, 100)).toEqual(purchased);
+  const otherToken = await login(0);
+  const other = createCompanionServerApi(fixtures[0]!.campus, async () => otherToken, memory());
+  expect((await other.loadGardenShop!()).items.find(item => item.id === id)?.owned).toBe(false);
+ }, 120_000);
+});
+
+describe.skipIf(!baseUrl)('real friend garden HTTP contract', () => {
+ it('keeps gardens private by default and lets a campus member help once after opt-in', async () => {
+  const owner = fixtures[5]!;
+  const as = async (index: number) => {
+   const token = await login(index);
+   return createCompanionServerApi(owner.campus, async () => token, memory());
+  };
+  let ownerApi = await as(5);
+  const [animal] = await ownerApi.instancesByDesign!('david-lamb:base', 0);
+  if (!animal) throw new Error('Expected the seeded owned animal');
+  const initial = await ownerApi.load();
+  await ownerApi.garden({...initial.garden, placements: [
+   {slot: 1, designId: animal.designId, instanceId: animal.instanceId, x: .5, y: .5},
+  ]});
+  expect((await ownerApi.friendGardens!.list()).visible).toBe(false);
+
+  let visitorApi = await as(4);
+  expect((await visitorApi.friendGardens!.list()).items).toEqual([]);
+  await expect(visitorApi.friendGardens!.visit(owner.user)).rejects.toMatchObject({detail: {status: 404}});
+  const outsiderApi = await as(0);
+  await expect(outsiderApi.friendGardens!.list()).rejects.toMatchObject({detail: {status: 403}});
+  await expect(outsiderApi.friendGardens!.weeklyGoal()).rejects.toMatchObject({detail: {status: 403}});
+
+  ownerApi = await as(5);
+  expect(await ownerApi.friendGardens!.setVisibility(true)).toBe(true);
+  visitorApi = await as(4);
+  const visitorBalance = (await visitorApi.loadGardenShop!()).balance;
+  expect((await visitorApi.friendGardens!.list()).items.map(item => item.userId)).toContain(owner.user);
+  expect((await visitorApi.friendGardens!.visit(owner.user)).animals).toEqual([
+   {slot: 1, designId: animal.designId, stage: 0, x: .5, y: .5},
+  ]);
+  const goal = await visitorApi.friendGardens!.weeklyGoal();
+  expect(goal).toMatchObject({target: 5, participants: 0, contributed: false});
+  await visitorApi.friendGardens!.help(owner.user, 1, 'FEED');
+  expect(await visitorApi.friendGardens!.weeklyGoal()).toEqual({...goal, participants: 1, contributed: true});
+  await expect(visitorApi.friendGardens!.help(owner.user, 1, 'CLEAN')).rejects.toMatchObject({
+   detail: {status: 409, code: 'COMPANION_FRIEND_HELP_LIMIT'},
+  });
+  expect((await visitorApi.loadGardenShop!()).balance).toBe(visitorBalance);
+  expect((await visitorApi.friendGardens!.weeklyGoal()).participants).toBe(1);
+  ownerApi = await as(5);
+  const updated = (await ownerApi.instances!()).find(item => item.instanceId === animal.instanceId)!;
+  expect(updated.stats.satiety).toBeGreaterThan(animal.stats.satiety);
+  expect(updated.growthXp).toBe(animal.growthXp);
+  expect(await ownerApi.friendGardens!.setVisibility(false)).toBe(false);
+  visitorApi = await as(4);
+  await expect(visitorApi.friendGardens!.visit(owner.user)).rejects.toMatchObject({detail: {status: 404}});
+ }, 120_000);
+});
+
+describe.skipIf(!baseUrl)('real garden expedition HTTP contract', () => {
+ it('claims a ready expedition once and starts another account with a placed animal', async () => {
+  const owner = await login(1);
+  const api = createCompanionServerApi(fixtures[1]!.campus, async () => owner, memory());
+  const ready = await api.expedition!.load();
+  expect(ready).toMatchObject({state: 'READY', reward: 1});
+  expect((await api.expedition!.claim(ready.id!)).state).toBe('CLAIMED');
+  expect((await api.expedition!.claim(ready.id!)).state).toBe('CLAIMED');
+  expect(await api.growthShards!()).toBe(1);
+
+  const season = ready.season!;
+  expect(season).toMatchObject({completed: 2, target: 3, claimed: false});
+  expect((await api.expedition!.load()).season).toMatchObject({completed: 3, claimed: false});
+  await expect(api.expedition!.claimSeason('2020-12-01')).rejects.toMatchObject({detail: {status: 409}});
+  expect((await api.expedition!.claimSeason(season.startsOn)).season?.claimed).toBe(true);
+  expect((await api.expedition!.claimSeason(season.startsOn)).season?.claimed).toBe(true);
+  expect(await api.growthShards!()).toBe(2);
+  const baseRewardId = `season-${season.name.toLowerCase()}`;
+  const rewards = await api.gardenRewards!.load();
+  expect(rewards.items).toEqual(expect.arrayContaining([
+   {id: `${baseRewardId}-background`, kind: 'BACKGROUND'},
+   {id: `${baseRewardId}-decoration`, kind: 'DECORATION'},
+  ]));
+  expect((await api.gardenRewards!.selectBackground(`${baseRewardId}-background`)).backgroundId)
+   .toBe(`${baseRewardId}-background`);
+
+  const otherUser = await login(5);
+  const otherApi = createCompanionServerApi(fixtures[5]!.campus, async () => otherUser, memory());
+  await expect(otherApi.gardenRewards!.selectBackground(`${baseRewardId}-background`)).rejects.toBeDefined();
+  await expect(otherApi.expedition!.claimSeason(season.startsOn)).rejects.toMatchObject({detail: {status: 409}});
+  await expect(otherApi.expedition!.claim(ready.id!)).rejects.toMatchObject({detail: {status: 409}});
+  const [pet] = await otherApi.instancesByDesign!('david-lamb:base', 0);
+  if (!pet) throw new Error('Expected QA pet');
+  const {garden} = await otherApi.load();
+  if (garden.placements.length === 0) {
+   await otherApi.garden({...garden, placements: [
+    {slot: 1, designId: pet.designId, instanceId: pet.instanceId, x: .5, y: .5},
+   ]});
+  }
+  const started = await otherApi.expedition!.start(pet.instanceId);
+  expect(started).toMatchObject({state: 'EXPLORING', designId: pet.designId, reward: 1});
+  await expect(otherApi.expedition!.claim(started.id!)).rejects.toMatchObject({detail: {status: 409}});
+ }, 120_000);
 });
