@@ -107,6 +107,7 @@ module.exports = ({config}) => {
       announcementImagePickerPlugin,
       'expo-sharing',
       ...firebasePlugins,
+      './plugins/withIosFirebaseInitialization',
       './plugins/withAndroidReleaseRecommendations',
     ],
     ios: {
