@@ -95,6 +95,19 @@ import {FaithLogApiError} from '../api/client';
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('DevotionScreen initial week', () => {
+  it('refreshes mission eligibility after a successful weekly draft save', async () => {
+    const onWeeklySaved = vi.fn();
+    api.fetchWeeklyDevotionSummary.mockResolvedValueOnce(weekly('2026-08-03', null));
+    api.saveWeeklyDevotion.mockRejectedValueOnce(new Error('network'));
+    api.saveWeeklyDevotion.mockResolvedValueOnce(weekly('2026-08-03', null));
+    const renderer = await renderScreen('2026-08-03', onWeeklySaved);
+    await act(async () => { await byLabel(renderer, '경건생활 주간 임시저장').props.onPress(); });
+    expect(onWeeklySaved).not.toHaveBeenCalled();
+    await act(async () => { await byLabel(renderer, '경건생활 주간 임시저장').props.onPress(); });
+    expect(api.saveWeeklyDevotion.mock.lastCall?.[3]).toMatchObject({submit: false});
+    expect(onWeeklySaved).toHaveBeenCalledOnce();
+    await act(async () => renderer.unmount());
+  });
   it('lets the user continue after a failed submission without reloading or losing input', async () => {
     api.fetchWeeklyDevotionSummary.mockImplementation(
       (_token: string, _campusId: number, week: string) => Promise.resolve(weekly(week, null)),
@@ -379,7 +392,7 @@ describe('DevotionScreen initial week', () => {
   });
 });
 
-async function renderScreen(initialSelectedDate: string | null) {
+async function renderScreen(initialSelectedDate: string | null, onWeeklySaved = vi.fn()) {
   let renderer!: ReactTestRenderer;
   await act(async () => {
     renderer = create(
@@ -388,6 +401,7 @@ async function renderScreen(initialSelectedDate: string | null) {
         initialSelectedDate={initialSelectedDate}
         onOpenAdminMode={vi.fn()}
         onOpenNotifications={vi.fn()}
+        onWeeklySaved={onWeeklySaved}
         setAuthState={vi.fn()}
         state={authenticatedState()}
       />,

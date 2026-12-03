@@ -2025,7 +2025,7 @@ function AuthenticatedShellContent({
   const quizApi = useMemo(() => createBibleQuizApi(() => resolveCurrentAccessToken(() => undefined)), []);
   const quizStorage = useMemo(() => quizProgressStorage(state.user.id), [state.user.id]);
   const {refresh: refreshCompanions} = useCompanions();
-  const onQuizPointsChanged = useCallback(() => {void refreshCompanions();}, [refreshCompanions]);
+  const onMissionProgressChanged = useCallback(() => {void refreshCompanions();}, [refreshCompanions]);
   const quizOrigin = useRef<'dashboard' | 'companions'>('dashboard');
   useEffect(() => {
     let mounted = true;
@@ -2684,7 +2684,7 @@ function AuthenticatedShellContent({
           />
         ) : route === 'userHome' ? (
           userHomeView === 'bibleQuiz' ? (
-            <BibleQuizScreen api={quizApi} storage={quizStorage} onPointsChanged={onQuizPointsChanged}
+            <BibleQuizScreen api={quizApi} storage={quizStorage} onPointsChanged={onMissionProgressChanged}
               onBack={() => {if (quizOrigin.current === 'companions') setCompanionPage('missions'); setUserHomeView(quizOrigin.current);}} />
           ) : userHomeView === 'companions' && isCompanionPreviewEnabled() ? (
             <CompanionPages
@@ -2779,6 +2779,7 @@ function AuthenticatedShellContent({
             initialSelectedDate={devotionInitialDate}
             onOpenAdminMode={openAdminMode}
             onOpenNotifications={openNotificationSettings}
+            onWeeklySaved={onMissionProgressChanged}
             setAuthState={setAuthState}
             state={state}
           />
