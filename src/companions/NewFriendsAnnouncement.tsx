@@ -59,7 +59,7 @@ export function NewFriendsAnnouncement() {
             accessible
             resizeMode="contain"
             source={require('../../assets/companions/new-friends-poster.webp')}
-            style={styles.poster}
+            style={[styles.poster, {height: cardWidth * 5 / 4}]}
           />
           <Pressable accessibilityLabel="닫기" accessibilityRole="button" onPress={close} style={styles.close}>
             <Text style={styles.closeText}>×</Text>
@@ -76,7 +76,7 @@ export function NewFriendsAnnouncement() {
 const styles = StyleSheet.create({
   backdrop: {alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.55)', flex: 1, justifyContent: 'center'},
   card: {backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden'},
-  poster: {aspectRatio: 4 / 5, width: '100%'},
+  poster: {width: '100%'},
   close: {
     alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 22,
     height: 44, justifyContent: 'center', position: 'absolute', right: 8, top: 8, width: 44,
