@@ -7,34 +7,42 @@ export type MissionPeriod = 'daily' | 'weekly' | 'monthly';
 export type MissionStatus = 'incomplete' | 'ready' | 'settling';
 export type MissionDefinition = Readonly<{
   id: string; period: MissionPeriod; label: string; points: number;
-  destination: 'calendar' | 'devotion' | 'polls' | null;
+  destination: 'calendar' | 'devotion' | 'polls' | 'prayers' | null;
 }>;
 export const DRAW_COST = 100;
 export const MAX_GARDEN_FRIENDS = 5;
 /** Provisional demo prices. Server policy must replace these before launch. */
 export const DEMO_SELL_PRICES: Readonly<Record<BibleFriendRarity, number>> = {
-  COMMON: 10, UNCOMMON: 15, RARE: 25, EPIC: 40, UNIQUE: 50, MIRACLE: 1000000,
+  COMMON: 10, UNCOMMON: 15, RARE: 25, EPIC: 40, UNIQUE: 50, LEGENDARY: 50, MIRACLE: 1000000,
 };
 export const MISSIONS: readonly MissionDefinition[] = [
-  {id: 'attendance', period: 'daily', label: '출석', points: 10, destination: null},
-  {id: 'quiet-time', period: 'daily', label: '큐티', points: 30, destination: 'calendar'},
-  {id: 'prayer', period: 'daily', label: '기도', points: 30, destination: 'calendar'},
-  {id: 'bible', period: 'daily', label: '말씀 읽기', points: 30, destination: 'calendar'},
-  {id: 'submission', period: 'weekly', label: '경건 체크 제출', points: 100, destination: 'devotion'},
-  {id: 'vote', period: 'weekly', label: '투표 참여', points: 50, destination: 'polls'},
-  {id: 'weekly-no-penalty', period: 'weekly', label: '전주 벌금 없음', points: 50, destination: null},
-  {id: 'monthly-no-penalty', period: 'monthly', label: '월간 벌금 없음', points: 200, destination: null},
-  {id: 'all-submissions', period: 'monthly', label: '경건 체크 모두 제출', points: 300, destination: null},
+  {id: 'attendance', period: 'daily', label: '출석', points: 50, destination: null},
+  {id: 'quiet-time', period: 'daily', label: '큐티', points: 50, destination: 'calendar'},
+  {id: 'prayer', period: 'daily', label: '기도', points: 50, destination: 'calendar'},
+  {id: 'bible', period: 'daily', label: '말씀 읽기', points: 100, destination: 'calendar'},
+  {id: 'submission', period: 'weekly', label: '경건 체크 제출', points: 200, destination: 'devotion'},
+  {id: 'vote', period: 'weekly', label: '투표 참여', points: 100, destination: 'polls'},
+  {id: 'weekly-no-penalty', period: 'weekly', label: '전주 벌금 없음', points: 300, destination: null},
+  {id: 'weekly-prayer-topic', period: 'weekly', label: '기도제목 작성', points: 100, destination: 'prayers'},
+  {id: 'monthly-no-penalty', period: 'monthly', label: '월간 벌금 없음', points: 2000, destination: null},
+  {id: 'all-submissions', period: 'monthly', label: '경건 체크 모두 제출', points: 500, destination: null},
 ];
 export const RARITY_LABELS: Readonly<Record<BibleFriendRarity, string>> = {
-  COMMON: '일반', UNCOMMON: '고급', RARE: '희귀', EPIC: '에픽', UNIQUE: '유니크', MIRACLE: '미라클',
+  COMMON: '일반', UNCOMMON: '고급', RARE: '희귀', EPIC: '에픽', UNIQUE: '유니크', LEGENDARY: '레전더리', MIRACLE: '미라클',
 };
+export type GardenSlot = Readonly<{designId:BibleFriendDesignId;instanceId?:string|null;x:number;y:number}>;
+export function companionGardenSlots(state:CompanionState):readonly GardenSlot[]{
+ return state.gardenSlots??state.equipped.map(designId=>({
+   designId,x:state.gardenPositions[designId]?.x??0.5,y:state.gardenPositions[designId]?.y??0.5,
+ }));
+}
 export type CompanionState = Readonly<{
   points: number;
   dailyAwardedPoints: number;
   backgroundId: GardenBackgroundId;
   inventory: Readonly<Partial<Record<BibleFriendDesignId, number>>>;
   equipped: readonly BibleFriendDesignId[];
+  gardenSlots?: readonly GardenSlot[] | undefined;
   gardenPositions: Readonly<Partial<Record<BibleFriendDesignId, Readonly<{x: number; y: number}>>>>;
   claimed: readonly string[];
   transactions: readonly string[];
@@ -46,6 +54,8 @@ export type CompanionAction =
   | {type: 'background'; backgroundId: GardenBackgroundId}
   | {type: 'move'; designId: BibleFriendDesignId; position: Readonly<{x:number; y:number}>}
   | {type: 'equip'; designId: BibleFriendDesignId}
+  | {type: 'equip-instance'; designId:BibleFriendDesignId; instanceId:string}
+  | {type: 'unequip-instance'; instanceId:string}
   | {type: 'claim'; missionId: string; periodKey: string; status: MissionStatus}
   | {type: 'draw'; results: readonly BibleFriendDesignId[]; transactionId: string}
   | {type: 'sell'; designId: BibleFriendDesignId; quantity: number; transactionId: string};
@@ -54,7 +64,7 @@ export function createCompanionDemoState(): CompanionState {
   return {
     points: 1200, dailyAwardedPoints: 0, backgroundId: 'meadow',
     inventory: {'david-lamb:base': 3, 'hope-rabbit:base': 2, 'noah-bear:base': 1,
-      'joy-chick:base': 1, 'peace-penguin:base': 1, 'love-otter:starlight': 2, 'daniel-lion:unique': 1},
+      'joy-chick:base': 1, 'peace-penguin:base': 1, 'love-otter:starlight': 2, 'daniel-lion:unique': 1, 'legendary-cat:unique': 1},
     equipped: ['david-lamb:base', 'hope-rabbit:base', 'noah-bear:base', 'joy-chick:base', 'peace-penguin:base'],
     gardenPositions: {}, claimed: [], transactions: [],
   };
@@ -94,12 +104,43 @@ export function companionReducer(state: CompanionState, action: CompanionAction)
       if (outgoingPosition) gardenPositions[action.incomingId] = outgoingPosition;
       else delete gardenPositions[action.incomingId];
       delete gardenPositions[action.outgoingId];
+      if(state.gardenSlots){
+        const index=state.gardenSlots.findIndex(p=>p.designId===action.outgoingId);
+        if(index<0)return state;
+        const slots=state.gardenSlots.map((p,i)=>i===index?{...p,designId:action.incomingId,instanceId:null}:p);
+        return{...state,equipped:slots.map(p=>p.designId),gardenSlots:slots,gardenPositions};
+      }
       return {...state, equipped: state.equipped.map(id => id === action.outgoingId ? action.incomingId : id), gardenPositions};
     }
     case 'equip': {
-      if (state.equipped.includes(action.designId)) return {...state, equipped: state.equipped.filter(id => id !== action.designId)};
+      if (state.equipped.includes(action.designId)){
+        if(state.gardenSlots){
+          const slots=state.gardenSlots.filter(p=>p.designId!==action.designId);
+          return{...state,equipped:slots.map(p=>p.designId),gardenSlots:slots};
+        }
+        return {...state, equipped: state.equipped.filter(id => id !== action.designId)};
+      }
       if (!catalog.has(action.designId) || !(state.inventory[action.designId] ?? 0) || state.equipped.length >= MAX_GARDEN_FRIENDS) return state;
+      if(state.gardenSlots){
+        const slots=[...state.gardenSlots,{designId:action.designId,instanceId:null,x:0.5,y:0.5}];
+        return {...state,equipped:slots.map(p=>p.designId),gardenSlots:slots};
+      }
       return {...state, equipped: [...state.equipped, action.designId]};
+    }
+    case 'equip-instance': {
+      if(!catalog.has(action.designId)||!action.instanceId||(state.inventory[action.designId]??0)<1)return state;
+      const slots=companionGardenSlots(state);
+      if(slots.some(p=>p.instanceId===action.instanceId))return state;
+      if(slots.length>=MAX_GARDEN_FRIENDS)return state;
+      // The server remains authoritative about actual per-design ownership.
+      const next=[...slots,{designId:action.designId,instanceId:action.instanceId,x:0.5,y:0.5}];
+      return {...state,equipped:next.map(p=>p.designId),gardenSlots:next};
+    }
+    case 'unequip-instance': {
+      const slots=companionGardenSlots(state);
+      if(!slots.some(p=>p.instanceId===action.instanceId))return state;
+      const next=slots.filter(p=>p.instanceId!==action.instanceId);
+      return {...state,equipped:next.map(p=>p.designId),gardenSlots:next};
     }
     case 'claim': {
       const mission = MISSIONS.find(m => m.id === action.missionId);

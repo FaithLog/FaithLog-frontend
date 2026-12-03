@@ -25,6 +25,10 @@ export type IconexIconName =
   | 'lock-x'
   | 'message-circle'
   | 'message-square'
+  | 'list'
+  | 'filter'
+  | 'refresh'
+  | 'share'
   | 'meal'
   | 'plus'
   | 'receipt'
@@ -68,6 +72,10 @@ export const iconexIconNodeIds: Record<IconexIconName, string> = {
   'lock-x': '191:754',
   'message-circle': '191:939',
   'message-square': '191:948',
+  list: 'local:list',
+  filter: 'local:filter',
+  refresh: 'local:refresh',
+  share: 'local:share',
   meal: 'local:meal-duty',
   plus: '191:865',
   receipt: '191:653',
@@ -126,6 +134,10 @@ function getIconAst(name: IconexIconName, color: string, strokeWidth: number): J
 }
 
 const iconexIconSvgs: Record<IconexIconName, string> = {
+  list: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9 6H20M9 12H20M9 18H20M4 6H4.1M4 12H4.1M4 18H4.1" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  filter: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 6H20M7 12H17M10 18H14" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  refresh: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 7V12H15M4 17V12H9M5 8a8 8 0 0 1 13-2l2 3M4 15l2 3a8 8 0 0 0 13-2" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  share: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 15V3M8 7L12 3L16 7M5 11V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" stroke="#4E4F53" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   home: String.raw`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M2.5 10.9384C2.5 9.71422 3.06058 8.55744 4.02142 7.79888L9.52142 3.45677C10.9747 2.30948 13.0253 2.30948 14.4786 3.45677L19.9786 7.79888C20.9394 8.55744 21.5 9.71422 21.5 10.9384V17.5C21.5 19.7091 19.7091 21.5 17.5 21.5H16C15.4477 21.5 15 21.0523 15 20.5V17.5C15 16.3954 14.1046 15.5 13 15.5H11C9.89543 15.5 9 16.3954 9 17.5V20.5C9 21.0523 8.55228 21.5 8 21.5H6.5C4.29086 21.5 2.5 19.7091 2.5 17.5L2.5 10.9384Z" stroke="#4E4F53" stroke-width="1.5"/>
 </svg>`,

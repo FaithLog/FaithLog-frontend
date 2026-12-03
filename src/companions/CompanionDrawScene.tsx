@@ -26,6 +26,39 @@ function Egg({x, y, scale = 1, angle = 0, split = 0, glow = 0, ink}: {x: number;
 function Spark({x, y, size, opacity, color, rotation = 0}: {x: number; y: number; size: number; opacity: number; color: string; rotation?: number}) {
   return <Path d={`M0 ${-size} Q${size * .2} ${-size * .2} ${size} 0 Q${size * .2} ${size * .2} 0 ${size} Q${-size * .2} ${size * .2} ${-size} 0 Q${-size * .2} ${-size * .2} 0 ${-size}`} transform={`translate(${x},${y}) rotate(${rotation})`} fill={color} opacity={clamp(opacity)} />;
 }
+function LegendaryDrawEffects({progress, gathering}: {progress: number; gathering: boolean}) {
+  const energy = ease(progress);
+  const gold = '#E6A326';
+  const light = '#FFF1B0';
+  const afterglow = 1 - ease(clamp((progress - .42) / .58));
+
+  if (gathering) {
+    return <G transform="translate(175,165)" opacity={energy}>
+      <Ellipse rx={92 - energy * 25} ry={38 - energy * 10} fill="none" stroke={gold} strokeWidth={1.5} />
+      {[0, 1, 2, 3, 4, 5].map(index => {
+        const angle = index * Math.PI / 3 + progress * Math.PI;
+        return <Spark key={index} x={Math.cos(angle) * (110 - energy * 54)} y={Math.sin(angle) * (57 - energy * 30)} size={4 + energy * 2} opacity={.9} color={index % 2 ? gold : light} />;
+      })}
+    </G>;
+  }
+
+  const burst = ease(clamp(progress / .28));
+  const crown = ease(clamp((progress - .22) / .24));
+  return <G transform="translate(175,165)">
+    <Path d="M-66 -145 H66 L25 66 H-25Z" fill={light} opacity={(1 - ease(clamp(progress / .47))) * .84} />
+    <Circle r={36 + burst * 94} fill="none" stroke={gold} strokeWidth={2} opacity={(1 - burst) * .8} />
+    <Ellipse cy={77} rx={61 + burst * 33} ry={12 + burst * 4} fill="none" stroke={gold} strokeWidth={1.8} opacity={afterglow * .75} />
+    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(index => {
+      const angle = index * Math.PI / 6;
+      const distance = 40 + burst * (index % 2 ? 52 : 77);
+      return <Spark key={index} x={Math.cos(angle) * distance} y={Math.sin(angle) * distance * .72} size={index % 2 ? 4 : 7} opacity={afterglow * (.5 + burst * .5)} color={index % 2 ? gold : light} />;
+    })}
+    <G transform={`translate(0,${-70 - crown * 24})`} opacity={crown * afterglow}>
+      <Path d="M-22 7 L-27 -10 L-12 -3 L0 -17 L12 -3 L27 -10 L22 7Z M-20 12 H20" fill="none" stroke={gold} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      <Spark x={0} y={-26} size={6} opacity={1} color={light} />
+    </G>
+  </G>;
+}
 export function CompanionDrawScene({designs, onComplete}: {designs: readonly BibleFriendDesign[]; onComplete: () => void}) {
   const {elapsed, reduceMotion, motionReady} = useCompanionMotion(true, 40);
   const completed = useRef(false);
@@ -39,7 +72,8 @@ export function CompanionDrawScene({designs, onComplete}: {designs: readonly Bib
   }, [frame.done, motionReady, onComplete, reduceMotion]);
   if (!design) return null;
   const p = frame.progress, reveal = frame.phase === 'reveal', gather = frame.phase === 'gather';
-  const tone = MOTION_TONES[design.rarity], special = ['RARE', 'EPIC', 'UNIQUE', 'MIRACLE'].includes(design.rarity);
+  const legendary = design.rarity === 'LEGENDARY';
+  const tone = MOTION_TONES[design.rarity], special = ['RARE', 'EPIC', 'UNIQUE', 'LEGENDARY', 'MIRACLE'].includes(design.rarity);
   const v = clamp((p - .17) / .48), land = clamp((v - .72) / .28);
   const charY = 205 - Math.sin(v * Math.PI) * 52 - Math.sin(land * Math.PI) * 6;
   const squash = 1 - Math.sin(land * Math.PI) * .1;
@@ -51,9 +85,10 @@ export function CompanionDrawScene({designs, onComplete}: {designs: readonly Bib
       <Defs><LinearGradient id="companion-shell" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={colors.surface} /><Stop offset="0.5" stopColor="#FFFDF8" /><Stop offset="1" stopColor="#DCEBED" /></LinearGradient><RadialGradient id="companion-aura"><Stop offset="0" stopColor={tone.soft} /><Stop offset="1" stopColor={colors.surface} stopOpacity={0} /></RadialGradient></Defs>
       <Rect width={350} height={300} fill="url(#companion-aura)" />
       <Ellipse cx={175} cy={242} rx={78} ry={14} fill={tone.ink} opacity={.08} /><Ellipse cx={175} cy={242} rx={78} ry={14} fill="none" stroke={tone.ink} opacity={.25} />
-      {reveal && special ? Array.from({length: 12}, (_, i) => <Path key={`ray-${i}`} d="M0 0 L-11 -155 L11 -155Z" fill={tone.ink} opacity={(1 - p) * ((design.rarity === 'UNIQUE' || design.rarity === 'MIRACLE') ? .15 : .07)} transform={`translate(175,165) rotate(${i * 30 + p * 12})`} />) : null}
-      {reveal ? [0, 1].map(i => <Circle key={i} cx={175} cy={165} r={20 + ease(clamp((p - i * .12) / .8)) * 108} fill="none" stroke={tone.ink} strokeWidth={1.5 - i * .4} opacity={(1 - p) * .5} />) : null}
-      {(gather || reveal) ? Array.from({length: (design.rarity === 'UNIQUE' || design.rarity === 'MIRACLE') ? 32 : 20}, (_, i) => {
+      {legendary && (gather || reveal) ? <LegendaryDrawEffects progress={p} gathering={gather} /> : null}
+      {reveal && special && !legendary ? Array.from({length: 12}, (_, i) => <Path key={`ray-${i}`} d="M0 0 L-11 -155 L11 -155Z" fill={tone.ink} opacity={(1 - p) * ((design.rarity === 'UNIQUE' || design.rarity === 'MIRACLE') ? .15 : .07)} transform={`translate(175,165) rotate(${i * 30 + p * 12})`} />) : null}
+      {reveal && !legendary ? [0, 1].map(i => <Circle key={i} cx={175} cy={165} r={20 + ease(clamp((p - i * .12) / .8)) * 108} fill="none" stroke={tone.ink} strokeWidth={1.5 - i * .4} opacity={(1 - p) * .5} />) : null}
+      {!legendary && (gather || reveal) ? Array.from({length: (design.rarity === 'UNIQUE' || design.rarity === 'MIRACLE') ? 32 : 20}, (_, i) => {
         const a = i * 2.399 + (gather ? p * 1.7 : p * .3), r = gather ? 105 * (1 - p) + 10 : 18 + ease(p) * (50 + i % 7 * 10);
         return <Spark key={i} x={175 + Math.cos(a) * r} y={165 + Math.sin(a) * r * .8 + (reveal ? p * p * 18 : 0)} size={1.5 + i % 4} opacity={gather ? Math.sin(p * Math.PI) * .8 : Math.sin(p * Math.PI) * .8} color={tone.ink} rotation={a * 30 + p * 60} />;
       }) : null}

@@ -219,12 +219,12 @@ export function MealPollDetailScreen({
       {actionError ? <MealErrorState error={actionError} onRetry={load} /> : null}
       {refreshWarning ? <MealRefreshWarning onRetry={() => void load()} /> : null}
       <View style={mealStyles.actionRow}>
-        <DutyActionButton accessibilityLabel="밥 투표 목록으로 돌아가기" label="목록" onPress={onBack} />
+        <DutyActionButton accessibilityLabel="밥 투표 목록으로 돌아가기" icon="list" onPress={onBack} />
         {detail.status === 'OPEN' ? (
-          <DutyActionButton accessibilityLabel="밥 투표 수동 종료" busy={closing} label={closing ? '종료 중...' : '투표 종료'} onPress={() => void closePoll()} variant="danger" />
+          <DutyActionButton accessibilityLabel="밥 투표 수동 종료" compact busy={closing} label={closing ? '종료 중...' : '투표 종료'} onPress={() => void closePoll()} variant="danger" />
         ) : null}
         {detail.status === 'CLOSED' && hasChargeableGroup ? (
-          <DutyActionButton accessibilityLabel="밥 투표 청구 화면 열기" label="청구하기" onPress={() => onOpenCharge(detail.id)} variant="primary" />
+          <DutyActionButton accessibilityLabel="밥 투표 청구 화면 열기" compact label="청구하기" onPress={() => onOpenCharge(detail.id)} variant="primary" />
         ) : null}
       </View>
       {detail.status === 'CLOSED' && hasChargeableGroup ? (

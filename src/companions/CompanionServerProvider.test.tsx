@@ -13,20 +13,23 @@ vi.mock('../components/ui', async () => {
   const {createElement} = await import('react');
   const host = (name: string) => ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) => createElement(name, props, children);
   const Button = host('Button');
-  return {Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
+  return {FaithLogHeaderIconButton: Button, Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
 });
 vi.mock('../characters/BibleFriendDesignSprite', async () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
+vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
 vi.mock('./GardenBackground', () => ({GardenBackground: (props: Record<string, unknown>) => React.createElement('GardenBackground', props)}));
+vi.mock('./FarmHudAssets', () => ({FarmHudIcon: () => null}));
 vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete: () => void}) => React.createElement('DrawScene', props)}));
 
 
 import {CompanionProvider,isCompanionPreviewEnabled,useCompanions} from './CompanionProvider';
-import type {CompanionServerApi,ServerSnapshot} from './companionServerContract';
+import {CompanionManagePage} from './CompanionManagePage';
+import type {CompanionServerApi,ServerSnapshot,CompanionInstance} from './companionServerContract';
 import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
 (globalThis as typeof globalThis&{IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 let current:ReturnType<typeof useCompanions>;let tree:ReactTestRenderer|undefined;
 function Probe(){current=useCompanions();return null;}
-function snapshot(balance=1000):ServerSnapshot{return{balance,inventory:{'david-lamb:base':2},garden:{version:0,backgroundId:null,placements:[]},daily:{recordDate:'2026-11-12',serverNow:'2026-11-12T00:00:00Z',totalAwardedPoints:900,missions:[{mission:'QUIET_TIME',status:'INCOMPLETE',points:30},{mission:'PRAYER',status:'READY',points:30},{mission:'BIBLE',status:'INCOMPLETE',points:30}]},attendance:{date:'2026-11-12',points:10,claimed:false,balance},periods:{serverNow:'2026-11-12T00:00:00Z',balance,missions:[]},backgrounds:[],pool:null,prices:{COMMON:10,UNCOMMON:15,RARE:25,EPIC:40,UNIQUE:50,MIRACLE:1000000},history:[],catalog:BIBLE_FRIEND_DESIGN_CATALOG.map(d=>d.id)};}
+function snapshot(balance=1000):ServerSnapshot{return{balance,inventory:{'david-lamb:base':2},garden:{version:0,backgroundId:null,placements:[]},daily:{recordDate:'2026-11-12',serverNow:'2026-11-12T00:00:00Z',totalAwardedPoints:900,missions:[{mission:'QUIET_TIME',status:'INCOMPLETE',points:30},{mission:'PRAYER',status:'READY',points:30},{mission:'BIBLE',status:'INCOMPLETE',points:30}]},attendance:{date:'2026-11-12',points:10,claimed:false,balance},periods:{serverNow:'2026-11-12T00:00:00Z',balance,missions:[]},backgrounds:[],pool:null,prices:{COMMON:10,UNCOMMON:15,RARE:25,EPIC:40,UNIQUE:50,LEGENDARY:50,MIRACLE:1000000},history:[],catalog:BIBLE_FRIEND_DESIGN_CATALOG.map(d=>d.id)};}
 function apiFor(s:ServerSnapshot):CompanionServerApi{return{load:vi.fn(async()=>s),garden:vi.fn(async g=>g),claim:vi.fn(async()=>({balance:s.balance,attendance:s.attendance})),draw:vi.fn(),sell:vi.fn()};}
 async function mount(api:CompanionServerApi,key='account'){await act(async()=>{tree=create(<CompanionProvider api={api} key={key}><Probe /></CompanionProvider>);});}
 beforeEach(()=>vi.useFakeTimers());
@@ -100,3 +103,145 @@ describe('server companion state ownership',()=>{
 });
 
 it('enables the server economy in production builds',()=>{vi.stubGlobal('__DEV__',false);try{expect(isCompanionPreviewEnabled()).toBe(true);}finally{vi.unstubAllGlobals();}});
+
+const petId='12345678-1234-1234-1234-123456789abc';
+const petState:CompanionInstance={
+ instanceId:petId,designId:'david-lamb:base',level:1,growthXp:0,totalEarnedXp:0,
+ careDays:0,version:0,stats:{satiety:100,cleanliness:100,joy:100,affection:100,health:100},
+ lastCaredAt:'2026-11-18T00:00:00Z',nextEvolution:null,canEvolve:false,
+};
+describe('individual companion concurrent request safety',()=>{
+ it('reuses the same idempotency key when a care response is lost',async()=>{
+  const api=apiFor(snapshot());
+  api.instances=vi.fn(async()=>[petState]);
+  let attempts=0;
+  api.careInstance=vi.fn(async()=>{
+   attempts++;
+   if(attempts===1)throw new TypeError('response lost after commit');
+   return {...petState,version:1,growthXp:15,totalEarnedXp:15};
+  });
+  await mount(api);
+  await act(async()=>{await current.careInstance!(petId,'FEED');});
+  expect(current.instances?.[0]?.version).toBe(0);
+  await act(async()=>{await current.careInstance!(petId,'FEED');});
+  expect(current.instances?.[0]?.version).toBe(1);
+  const calls=vi.mocked(api.careInstance).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[0]?.[3]).toBe(calls[1]?.[3]);
+  expect(calls[0]?.[2]).toBe(calls[1]?.[2]);
+ });
+
+ it('never lets an older GET overwrite a completed care version',async()=>{
+  const api=apiFor(snapshot());
+  let reads=0;
+  let deliverRead!:(pets:CompanionInstance[])=>void;
+  api.instances=vi.fn(async()=>{
+   reads++;
+   if(reads===1)return[petState];
+   return new Promise<CompanionInstance[]>(resolve=>{deliverRead=resolve;});
+  });
+  let deliverCare!:(pet:CompanionInstance)=>void;
+  api.careInstance=vi.fn(async()=>{
+   return new Promise<CompanionInstance>(resolve=>{deliverCare=resolve;});
+  });
+  await mount(api);
+  let care!:Promise<void>;
+  await act(async()=>{care=current.careInstance!(petId,'FEED');await Promise.resolve();});
+  let reading!:Promise<void>;
+  await act(async()=>{reading=current.refresh();await Promise.resolve();await Promise.resolve();});
+  await act(async()=>{
+   deliverCare({...petState,version:1,growthXp:15,totalEarnedXp:15});
+   await care;
+  });
+  expect(current.instances?.[0]?.version).toBe(1);
+  await act(async()=>{deliverRead([petState]);await reading;});
+  expect(current.instances?.[0]?.version).toBe(1);
+  expect(current.instances?.[0]?.growthXp).toBe(15);
+ });
+});
+
+describe('sale availability cannot mislead owners of grown or placed pets',()=>{
+ it('disables selling when all duplicates are protected by the backend',async()=>{
+  const api=apiFor(snapshot());
+  api.saleAvailability=vi.fn(async()=>({
+   designId:'david-lamb:base' as const,ownedQuantity:2,sellableQuantity:0,
+  }));
+  await act(async()=>{
+   tree=create(<CompanionProvider api={api}><CompanionManagePage/></CompanionProvider>);
+  });
+  const card=tree!.root.findAllByType('Pressable' as React.ElementType)
+   .find(item=>String(item.props.accessibilityLabel??'').includes('2마리 보유'));
+  expect(card).toBeDefined();
+  await act(async()=>card!.props.onPress());
+  const confirm=tree!.root.findAllByType('Button' as React.ElementType)
+   .find(item=>item.props.accessibilityLabel==='중복 동물 판매 확인');
+  expect(confirm?.props.disabled).toBe(true);
+  expect(api.saleAvailability).toHaveBeenCalledWith('david-lamb:base');
+  expect(tree!.root.findAllByType('Text' as React.ElementType)
+   .map(item=>JSON.stringify(item.props.children)).join(' ')).toContain('실제 판매 가능 0마리');
+ });
+ it('uses server sellable count instead of raw inventory minus one',async()=>{
+  const s=snapshot();s.inventory={'david-lamb:base':3};
+  const api=apiFor(s);
+  api.saleAvailability=vi.fn(async()=>({
+   designId:'david-lamb:base' as const,ownedQuantity:3,sellableQuantity:1,
+  }));
+  await act(async()=>{
+   tree=create(<CompanionProvider api={api}><CompanionManagePage/></CompanionProvider>);
+  });
+  const card=tree!.root.findAllByType('Pressable' as React.ElementType)
+   .find(item=>String(item.props.accessibilityLabel??'').includes('3마리 보유'));
+  expect(card).toBeDefined();
+  await act(async()=>card!.props.onPress());
+  const byLabel=(label:string)=>tree!.root.findAllByType('Button' as React.ElementType)
+   .find(item=>item.props.accessibilityLabel===label);
+  expect(byLabel('중복 동물 판매 확인')?.props.disabled).not.toBe(true);
+  expect(byLabel('판매 수량 늘리기')?.props.disabled).toBe(true);
+  await act(async()=>byLabel('판매 가능한 중복 모두 선택')?.props.onPress());
+  expect(tree!.root.findAllByType('Text' as React.ElementType)
+   .map(item=>JSON.stringify(item.props.children)).join(' ')).toContain('실제 판매 가능 1마리');
+ });
+});
+
+
+describe('farm animation events are server-authoritative',()=>{
+ it('emits an action only after a newer successful care response',async()=>{
+  const api=apiFor(snapshot());api.instances=vi.fn(async()=>[petState]);
+  let deliver!:(updated:CompanionInstance)=>void;
+  api.careInstance=vi.fn(async()=>new Promise<CompanionInstance>(resolve=>{deliver=resolve;}));
+  await mount(api);
+  let pending!:Promise<void>;
+  await act(async()=>{pending=current.careInstance!(petId,'FEED');await Promise.resolve();});
+  expect(current.farmAnimation).toBeNull();
+  await act(async()=>{
+   deliver({...petState,version:1,growthXp:15,totalEarnedXp:15});
+   await pending;
+  });
+  expect(current.farmAnimation).toMatchObject({instanceId:petId,action:'FEED',sequence:1});
+  expect(api.instances).toHaveBeenCalledTimes(1);
+ });
+ it('does not claim a successful animation on failed or unchanged mutation',async()=>{
+  const api=apiFor(snapshot());api.instances=vi.fn(async()=>[petState]);
+  api.careInstance=vi.fn(async()=>{throw new Error('offline');});
+  await mount(api);
+  await act(async()=>current.careInstance!(petId,'FEED'));
+  expect(current.farmAnimation).toBeNull();
+  api.careInstance=vi.fn(async()=>petState);
+  await act(async()=>current.careInstance!(petId,'FEED'));
+  expect(current.farmAnimation).toBeNull();
+ });
+ it('triggers evolution animation only if the confirmed level increases',async()=>{
+  const api=apiFor(snapshot());
+  const ready={...petState,canEvolve:true, nextEvolution:{
+   currentLevel:1 as const,nextLevel:2 as const,
+   threshold:{growthXp:300,distinctCareDays:2,health:50,satiety:40,cleanliness:40},
+   blockers:[],
+  }};
+  api.instances=vi.fn(async()=>[ready]);
+  api.evolveInstance=vi.fn(async()=>({...ready,level:2 as const,version:1,
+   growthXp:300,totalEarnedXp:300,canEvolve:false,nextEvolution:null}));
+  await mount(api);
+  await act(async()=>current.evolveInstance!(petId));
+  expect(current.farmAnimation).toMatchObject({instanceId:petId,action:'EVOLVE',sequence:1});
+ });
+});

@@ -1,7 +1,8 @@
 import {useMemo, useState} from 'react';
-import {Alert, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Alert, Pressable, StyleSheet} from 'react-native';
 
-import {colors, radius} from '../theme';
+import {IconexIcon} from '../components/IconexIcon';
+import {colors, control, radius} from '../theme';
 import {
   buildAnnouncementShareContent,
   buildPollShareContent,
@@ -43,28 +44,23 @@ export function ContentShareActions(props: Props) {
   };
 
   return (
-    <View style={styles.wrapper}>
-      <Pressable
-        accessibilityLabel="링크 공유"
-        accessibilityRole="button"
-        disabled={busy}
-        hitSlop={8}
-        onPress={(event) => {
-          event.stopPropagation();
-          void share();
-        }}
-        style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
-        <Text style={styles.triggerIcon}>↗</Text>
-        <Text style={styles.triggerText}>공유</Text>
-      </Pressable>
-    </View>
+    <Pressable
+      accessibilityLabel="링크 공유"
+      accessibilityRole="button"
+      disabled={busy}
+      accessibilityState={{busy, disabled: busy}}
+      onPress={(event) => {
+        event.stopPropagation();
+        void share();
+      }}
+      style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
+      {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <IconexIcon name="share" size={20} strokeWidth={1.7} />}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   pressed: {opacity: 0.72},
-  trigger: {alignItems: 'center', alignSelf: 'flex-end', backgroundColor: colors.primarySoft, borderColor: colors.border, borderRadius: radius.control, borderWidth: 1, flexDirection: 'row', gap: 5, justifyContent: 'center', minHeight: 36, paddingHorizontal: 11},
-  triggerIcon: {color: colors.primary, fontSize: 17, fontWeight: '800', lineHeight: 19},
-  triggerText: {color: colors.primary, fontSize: 13, fontWeight: '800'},
-  wrapper: {alignSelf: 'flex-end', position: 'relative'},
+  trigger: {alignItems: 'center', alignSelf: 'flex-end', backgroundColor: colors.surface, borderRadius: radius.control,
+    flexShrink: 0, height: control.compactHeight, justifyContent: 'center', width: control.compactHeight},
 });

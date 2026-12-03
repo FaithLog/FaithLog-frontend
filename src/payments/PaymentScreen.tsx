@@ -141,8 +141,8 @@ export function PaymentScreen({
   const {width} = useWindowDimensions();
   const compactPaymentLayout = width <= 360;
   const [category, setCategory] = useState<CategoryFilter>('ALL');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [status, setStatus] = useState<StatusFilter>('UNPAID');
+  const [sortOpen, setSortOpen] = useState(false);
   const [sort, setSort] = useState<SortOption>('createdAtDesc');
   const [page, setPage] = useState(0);
   const [loadState, setLoadState] = useState<PaymentLoadState>({status: 'loading'});
@@ -186,7 +186,7 @@ export function PaymentScreen({
   ) => {
     const requestSequence = ++latestListRequest.current;
     const requestGeneration = getAuthSessionGeneration();
-    const requestKey = `${requestGeneration}:${campusId}:${category}:${status}:${sort}:${includeArchived}:${nextPage}`;
+    const requestKey = `${requestGeneration}:${campusId}:${category}:${status}:${sort}:${nextPage}`;
     latestListRequestKey.current = requestKey;
     const isCurrentListRequest = () =>
       isPaymentListRequestCurrent(
@@ -210,7 +210,7 @@ export function PaymentScreen({
 
       const [charges, context] = await Promise.all([
         fetchMyCharges(accessToken, campusId, {
-          includeArchived,
+          includeArchived: false,
           page: nextPage,
           paymentCategory: category,
           size: PAGE_SIZE,
@@ -225,13 +225,13 @@ export function PaymentScreen({
       if (nextPage > 0 && charges.items.length === 0) {
         const fallback = await findFreshFallbackPage(nextPage, (fallbackPage) =>
           fetchMyCharges(accessToken, campusId, {
-            includeArchived,
+            includeArchived: false,
             page: fallbackPage,
             paymentCategory: category,
             size: PAGE_SIZE,
             sort: toChargeSort(sort),
             status,
-          }), (data) => data.items.length === 0, isCurrentListRequest);
+          }), (data) => data.items.length === 0, isCurrentListRequest, charges.totalPages);
         if (!fallback) return;
         const fallbackPage = fallback.page;
         if (!isCurrentListRequest()) return;
@@ -276,7 +276,7 @@ export function PaymentScreen({
 
   useEffect(() => {
     void loadPayments(0);
-  }, [campusId, category, includeArchived, status, sort]);
+  }, [campusId, category, status, sort]);
 
   const invalidatePendingListRequests = () => {
     invalidatePaymentListRequest(latestListRequest, latestListRequestKey);
@@ -416,13 +416,12 @@ export function PaymentScreen({
           </FaithLogHeaderTopRow>
           <View style={styles.detailTitleRow}>
             <Text style={styles.figmaTitle}>청구 상세</Text>
-            <Button
+            <FaithLogHeaderIconButton
               accessibilityLabel="납부 목록으로 돌아가기"
               disabled={isPaymentNavigationLocked(actionState.status)}
+              iconName="list"
               onPress={() => setSelectedChargeId(null)}
-              variant="ghost">
-              목록
-            </Button>
+            />
           </View>
         </View>
 
@@ -535,23 +534,11 @@ export function PaymentScreen({
       <View style={styles.filterPanel}>
         <View style={styles.filterPanelHeader}>
           <Text style={styles.figmaSectionTitle}>청구 항목</Text>
-          <Text style={styles.filterPanelMeta}>{charges.items.length}건</Text>
+          <Text style={styles.filterPanelMeta}>{charges.totalElements}건</Text>
+          <FaithLogHeaderIconButton accessibilityLabel="납부 목록 정렬 설정"
+            disabled={actionState.status === 'markingPaid'} expanded={sortOpen}
+            iconName="filter" onPress={() => setSortOpen(open => !open)} />
         </View>
-        <FilterRow
-          accessibilityPrefix="납부 유형 필터"
-          items={categoryFilters}
-          label="유형"
-          disabled={actionState.status === 'markingPaid'}
-          onSelect={(value) => {
-            if (!shouldChangePaymentFilter(category, value)) return;
-            invalidatePendingListRequests();
-            setCategory(value);
-            setPage(0);
-            setActionState({status: 'idle'});
-            setSelectedChargeId(null);
-          }}
-          selected={category}
-        />
         <FilterRow
           accessibilityPrefix="납부 상태 필터"
           items={statusFilters}
@@ -568,32 +555,38 @@ export function PaymentScreen({
           selected={status}
         />
         <FilterRow
-          accessibilityPrefix="납부 목록 정렬"
-          items={sortOptions}
-          label="정렬"
+          accessibilityPrefix="납부 유형 필터"
+          items={categoryFilters}
+          label="유형"
           disabled={actionState.status === 'markingPaid'}
           onSelect={(value) => {
-            if (!shouldChangePaymentFilter(sort, value)) return;
+            if (!shouldChangePaymentFilter(category, value)) return;
             invalidatePendingListRequests();
-            setSort(value);
+            setCategory(value);
             setPage(0);
             setActionState({status: 'idle'});
             setSelectedChargeId(null);
           }}
-          selected={sort}
+          selected={category}
         />
-        <Button
-          accessibilityLabel={includeArchived ? '납부 최근 기록 보기' : '납부 이전 기록 보기'}
-          disabled={actionState.status === 'markingPaid'}
-          onPress={() => {
-            invalidatePendingListRequests();
-            setIncludeArchived((current) => !current);
-            setPage(0);
-            setSelectedChargeId(null);
-          }}
-          variant="secondary">
-          {includeArchived ? '최근 기록 보기' : '이전 기록 보기'}
-        </Button>
+        {sortOpen ? (
+          <FilterRow
+            accessibilityPrefix="납부 목록 정렬"
+            items={sortOptions}
+            label="정렬"
+            disabled={actionState.status === 'markingPaid'}
+            onSelect={(value) => {
+              if (!shouldChangePaymentFilter(sort, value)) return;
+              invalidatePendingListRequests();
+              setSort(value);
+              setSortOpen(false);
+              setPage(0);
+              setActionState({status: 'idle'});
+              setSelectedChargeId(null);
+            }}
+            selected={sort}
+          />
+        ) : null}
       </View>
 
       {charges.items.length === 0 ? (
@@ -898,11 +891,8 @@ function ChargeCard({
             />
           </View>
           <View style={styles.figmaChargeText}>
-            <Text ellipsizeMode="tail" numberOfLines={1} style={styles.chargeTitle}>
+            <Text ellipsizeMode="tail" numberOfLines={2} style={styles.chargeTitle}>
               {charge.title}
-            </Text>
-            <Text ellipsizeMode="tail" numberOfLines={1} style={styles.chargeReason}>
-              {charge.reason || getPaymentCategoryLabel(charge.paymentCategory)}
             </Text>
           </View>
         </View>
@@ -924,11 +914,6 @@ function ChargeCard({
             numberOfLines={1}
             style={styles.figmaChargeAmount}>
             {formatWon(charge.amount)}
-          </Text>
-          <Text ellipsizeMode="tail" numberOfLines={1} style={styles.chargeAccountText}>
-            {charge.account
-              ? `${charge.account.bankName} · ${charge.account.accountHolder}`
-              : '연결된 계좌 없음'}
           </Text>
         </View>
         <View style={styles.chargeButtonGroup}>
@@ -1513,19 +1498,6 @@ const styles = StyleSheet.create({
   },
   chargeList: {
     gap: 8,
-  },
-  chargeReason: {
-    color: colors.mutedText,
-    flexShrink: 1,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  chargeAccountText: {
-    color: paymentColors.muted,
-    flexShrink: 1,
-    fontSize: 12,
-    lineHeight: 16,
-    maxWidth: 190,
   },
   chargeButtonGroup: {
     alignItems: 'center',

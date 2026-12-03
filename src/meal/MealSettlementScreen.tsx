@@ -69,7 +69,6 @@ export function MealSettlementScreen({
   const {scopeIsCommitted, tracker} = useMealRequestTracker(`campus:${campusId}/user:${currentUserId}/meal-settlement`);
   const [state, setState] = useState<MealLoadState<MealSettlement>>({status: 'loading'});
   const [settlementFilter, setSettlementFilter] = useState<DutySettlementFilter>('UNPAID');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(0);
   const [reminderConfirmVisible, setReminderConfirmVisible] = useState(false);
   const [reminderState, setReminderState] = useState<MealReminderState>({status: 'idle'});
@@ -80,7 +79,7 @@ export function MealSettlementScreen({
   const memberCount = filteredMembers.length;
   const memberProgress = useProgressiveRendering(
     memberCount,
-    `${campusId}:${currentUserId}:${includeArchived}:${page}:${settlementFilter}`,
+    `${campusId}:${currentUserId}:${page}:${settlementFilter}`,
   );
 
   const load = useCallback(async () => {
@@ -97,7 +96,7 @@ export function MealSettlementScreen({
         access.request.accessToken,
         campusId,
         currentUserId,
-        {includeArchived, page, size: DEFAULT_PAGE_SIZE, status: settlementFilter},
+        {includeArchived: false, page, size: DEFAULT_PAGE_SIZE, status: settlementFilter},
       );
       if (!tracker.isSuccessCurrent(access.request.identity)) return;
       setState(settlement.members.length === 0 ? {status: 'empty'} : {status: 'success', data: settlement});
@@ -105,7 +104,7 @@ export function MealSettlementScreen({
       const apiError = getCurrentMealRequestError({error, fallback: '내 밥 정산을 불러오지 못했습니다.', identity: access.request.identity, onSessionExpired, tracker});
       if (apiError) setState({status: 'error', error: apiError});
     }
-  }, [api, campusId, currentUserId, includeArchived, onSessionExpired, page, settlementFilter, tracker]);
+  }, [api, campusId, currentUserId, onSessionExpired, page, settlementFilter, tracker]);
 
   useEffect(() => {
     void load();
@@ -193,7 +192,7 @@ export function MealSettlementScreen({
       <DutySectionHeader
         action={(
           <DutyActionRow>
-            <DutyActionButton accessibilityLabel="밥 정산 새로고침" compact label="새로고침" onPress={() => void load()} />
+            <DutyActionButton accessibilityLabel="밥 정산 새로고침" icon="refresh" onPress={() => void load()} />
             <DutyActionButton
               accessibilityLabel="밥 전체 미납 알림 보내기 확인 열기"
               busy={reminderState.status === 'sending'}
@@ -209,18 +208,6 @@ export function MealSettlementScreen({
         title="밥 정산 현황"
       />
       {state.status === 'loading' ? <MealLoading label="내 밥 정산을 불러오는 중" /> : null}
-      <DutyActionButton
-        accessibilityLabel={includeArchived ? '밥 정산 최근 기록 보기' : '밥 정산 이전 기록 보기'}
-        compact
-        label={includeArchived ? '최근 기록 보기' : '이전 기록 보기'}
-        onPress={() => {
-          tracker.begin('settlement-load');
-          setState({status: 'loading'});
-          setPage(0);
-          setIncludeArchived((current) => !current);
-        }}
-        variant="secondary"
-      />
       <DutyActionRow>
         {settlementFilters.map((filter) => (
           <DutyActionButton
@@ -243,6 +230,7 @@ export function MealSettlementScreen({
       {state.status === 'success' ? (
         <>
           <DutyMetricSurface label={`${getSettlementFilterLabel(settlementFilter)} 합계`} value={formatWon(state.data.summary.totalAmount)}>
+            <Text style={mealStyles.meta}>대상 {state.data.totalElements}명</Text>
             <Text style={mealStyles.meta}>미납 {formatWon(state.data.summary.unpaidAmount)} · 납부 {formatWon(state.data.summary.paidAmount)}</Text>
             <Text style={mealStyles.meta}>면제 {formatWon(state.data.summary.waivedAmount)} · 취소 {formatWon(state.data.summary.canceledAmount)}</Text>
           </DutyMetricSurface>

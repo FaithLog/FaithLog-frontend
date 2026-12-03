@@ -25,8 +25,8 @@ describe('companion preview economy', () => {
     expect(companionReducer(replaced, {type:'replace',outgoingId:'hope-rabbit:base',incomingId:'jonah-whale:unique'})).toBe(replaced);
   });
 
-  it('keeps agreed mission rewards at 100/200/500 and 100 points per draw', () => {
-    for (const [period, total] of [['daily', 100], ['weekly', 200], ['monthly', 500]] as const) {
+  it('keeps agreed mission rewards at 250/700/2500 and 100 points per draw', () => {
+    for (const [period, total] of [['daily', 250], ['weekly', 700], ['monthly', 2500]] as const) {
       expect(MISSIONS.filter(m => m.period === period).reduce((sum, m) => sum + m.points, 0)).toBe(total);
     }
     const state = createCompanionDemoState();
@@ -48,11 +48,11 @@ describe('companion preview economy', () => {
     const state = createCompanionDemoState();
     const action = {type: 'claim', missionId: 'attendance', periodKey: '2026-11-10', status: 'ready'} as const;
     const next = companionReducer(state, action);
-    expect(next.points).toBe(state.points + 10);
+    expect(next.points).toBe(state.points + 50);
     expect(companionReducer(next, action)).toBe(next);
     expect(companionReducer(next, {...action, status: 'incomplete', periodKey: 'next'})).toBe(next);
     expect(companionReducer(next, {...action, status: 'settling', periodKey: 'next'})).toBe(next);
-    expect(companionReducer(next, {...action, periodKey: '2026-11-11'}).points).toBe(next.points + 10);
+    expect(companionReducer(next, {...action, periodKey: '2026-11-11'}).points).toBe(next.points + 50);
   });
   it('caps garden at five, rejects unowned designs and allows removing and replacing a friend', () => {
     const state = createCompanionDemoState();
@@ -61,6 +61,21 @@ describe('companion preview economy', () => {
     expect(freed.equipped).toHaveLength(4);
     expect(companionReducer(freed, {type: 'equip', designId: 'word-fox:unique'})).toBe(freed);
     expect(companionReducer(freed, {type: 'equip', designId: 'daniel-lion:unique'}).equipped).toHaveLength(5);
+  });
+  it('separately equips and removes two UUIDs of an identical design without changing ownership',()=>{
+    const original=createCompanionDemoState();
+    const empty={...original,equipped:[] as typeof original.equipped,gardenSlots:[]};
+    const first=companionReducer(empty,{type:'equip-instance',
+      designId:'david-lamb:base',instanceId:'pet-one'});
+    const second=companionReducer(first,{type:'equip-instance',
+      designId:'david-lamb:base',instanceId:'pet-two'});
+    expect(second.equipped).toEqual(['david-lamb:base','david-lamb:base']);
+    expect(second.gardenSlots?.map(s=>s.instanceId)).toEqual(['pet-one','pet-two']);
+    expect(companionReducer(second,{type:'equip-instance',
+      designId:'david-lamb:base',instanceId:'pet-one'})).toBe(second);
+    const removed=companionReducer(second,{type:'unequip-instance',instanceId:'pet-one'});
+    expect(removed.gardenSlots?.map(s=>s.instanceId)).toEqual(['pet-two']);
+    expect(removed.inventory).toEqual(original.inventory);
   });
   it('sells duplicates while preserving the equipped last copy and credits once per transaction', () => {
     const state = createCompanionDemoState();

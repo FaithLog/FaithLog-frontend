@@ -1,3 +1,4 @@
+import {mealApi} from '../meal/mealApi';
 import {getNameInitial} from '../utils/nameInitial';
 import {ManualCoffeeOptionForm, CoffeeOptionModeSelector, type CoffeeOptionMode} from '../coffee/ManualCoffeeOptionForm';
 import type {ManualCoffeeOption} from '../coffee/manualCoffeeOption';
@@ -18,6 +19,7 @@ import {
 } from 'react-native';
 
 import {
+  closeAdminPoll,
   fetchAdminPollMissingMembers,
   sendAdminPollMissingNotification,
   type AdminPollMissingMember,
@@ -39,7 +41,7 @@ import {
 import {getApiErrorPresentation} from '../api/errorPolicy';
 import {useForegroundPollRefresh} from './useForegroundPollRefresh';
 import {toAnalyticsPollType} from '../analytics/analyticsContract';
-import {trackPollResponseComplete} from '../analytics/appAnalytics';
+import {trackPollCloseComplete, trackPollResponseComplete} from '../analytics/appAnalytics';
 import {runWithCompletionEvent} from '../analytics/trackedApiSuccess';
 import {useAnalyticsScreen} from '../analytics/useAnalyticsScreen';
 import {getAuthSessionGeneration} from '../api/tokenStorage';
@@ -72,6 +74,7 @@ import {
   Loading,
   Offline,
   PermissionDenied,
+  TextField,
   Title,
 } from '../components/ui';
 import {IconexIcon, type IconexIconName} from '../components/IconexIcon';
@@ -149,7 +152,7 @@ type DetailState =
 type DetailTab = 'response' | 'comments' | 'results' | 'notice';
 type PollListTab = 'active' | 'closed';
 type ActionState =
-  | {kind: 'response' | 'comment' | 'edit' | 'delete' | 'optionAdd'; id?: number}
+  | {kind: 'response' | 'comment' | 'edit' | 'delete' | 'optionAdd' | 'close'; id?: number}
   | null;
 type PollMissingReminderState =
   | {status: 'idle'}
@@ -195,12 +198,15 @@ export function PollScreen({
   const [optionAddVisible, setOptionAddVisible] = useState(false);
   const [optionAddContent, setOptionAddContent] = useState('');
   const [actionState, setActionState] = useState<ActionState>(null);
+  const [closeTarget, setCloseTarget] = useState<{id: number; epoch: number} | null>(null);
+  const closeInFlight = useRef(false);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
   const [missingReminderState, setMissingReminderState] = useState<PollMissingReminderState>({
     status: 'idle',
   });
   const [missingReminderConfirmVisible, setMissingReminderConfirmVisible] = useState(false);
+  const [missingReminderMessage, setMissingReminderMessage] = useState('');
   const currentPollId = useRef<number | null>(selectedPollId);
   const detailEpoch = useRef(0);
   const optionAddOperation = useRef({id: 0, inFlight: false});
@@ -242,16 +248,16 @@ export function PollScreen({
       const token = await resolveAccessToken(setAuthState);
       if (!token || !valid()) return;
       if (pollId === null) {
-        const polls = await fetchPolls(token, campusId);
+        const polls = await fetchPolls(token, campusId, true);
         if (valid() && liveSnapshot.current.listState === snapshot.listState) {
           setListState({status: 'success', polls}); setRefreshWarning(null);
         }
         return;
       }
       const [detail, result, comments] = await Promise.all([
-        fetchPollDetail(token, campusId, pollId),
-        fetchPollResultState(token, campusId, pollId),
-        snapshot.detailTab === 'comments' ? fetchPollComments(token, campusId, pollId) : Promise.resolve(null),
+        fetchPollDetail(token, campusId, pollId, true),
+        fetchPollResultState(token, campusId, pollId, true),
+        snapshot.detailTab === 'comments' ? fetchPollComments(token, campusId, pollId, true) : Promise.resolve(null),
       ]);
       if (!valid() || liveSnapshot.current.detailState !== snapshot.detailState) return;
       if (detail.id !== pollId || detail.campusId !== campusId) return;
@@ -554,6 +560,50 @@ export function PollScreen({
 
   const activeDetail = detailState.status === 'success' ? detailState.detail : null;
 
+  const canClose = activeDetail?.manageableByMe === true && isPollActionable(activeDetail);
+  const closeConfirmationVisible = canClose && closeTarget?.id === activeDetail?.id &&
+    closeTarget?.epoch === detailEpoch.current;
+  const openCloseConfirmation = canClose && activeDetail ? () => {
+    if (!actionState && !closeInFlight.current) {
+      setCloseTarget({id: activeDetail.id, epoch: detailEpoch.current});
+    }
+  } : undefined;
+
+  const confirmPollClose = async () => {
+    if (!activeDetail || !closeConfirmationVisible || actionState || closeInFlight.current) return;
+    const {id, pollType} = activeDetail;
+    const epoch = detailEpoch.current;
+    const generation = getAuthSessionGeneration();
+    closeInFlight.current = true;
+    beginPollMutation({kind: 'close'});
+    setActionError(null);
+    try {
+      const accessToken = await resolveAccessToken(setAuthState);
+      if (!accessToken || !isCurrentDetailOperation(id, epoch, generation)) return;
+      await runWithCompletionEvent(
+        async () => {
+          if (pollType === 'MEAL') await mealApi.closePoll(accessToken, campusId, id);
+          else await closeAdminPoll(accessToken, campusId, id);
+        },
+        () => trackPollCloseComplete(toAnalyticsPollType(pollType)),
+      );
+      if (!isCurrentDetailOperation(id, epoch, generation)) return;
+      setCloseTarget(null);
+      setMissingReminderConfirmVisible(false);
+      void loadPolls();
+      await loadDetail(id, 'results', {epoch, generation});
+    } catch (error) {
+      const apiError = toApiError(error, '투표를 마감하지 못했습니다.');
+      if (!shouldHandleDetailError(apiError, id, epoch, generation)) return;
+      setCloseTarget(null);
+      setActionError(apiError);
+      handleAuthError(apiError, setAuthState);
+    } finally {
+      closeInFlight.current = false;
+      if (isCurrentDetailOperation(id, epoch, generation)) setActionState(null);
+    }
+  };
+
   const canSendMissingReminder =
     canOpenAdminMode &&
     activeDetail?.manageableByMe === true &&
@@ -590,6 +640,7 @@ export function PollScreen({
       }
 
       setMissingReminderState({status: 'ready', members});
+      setMissingReminderMessage('');
       setMissingReminderConfirmVisible(true);
     } catch (error) {
       const apiError = toApiError(error, '투표 미응답자를 불러오지 못했습니다.');
@@ -610,6 +661,7 @@ export function PollScreen({
     if (
       !activeDetail ||
       !canSendMissingReminder ||
+      missingReminderMessage.trim().length > 240 ||
       missingReminderState.status !== 'ready' ||
       missingReminderOperation.current.inFlight
     ) return;
@@ -645,7 +697,7 @@ export function PollScreen({
         targetWeekStartDate: null,
         targetId: pollId,
         title: '투표 응답 알림',
-        body: `${pollTitle} 투표에 응답해 주세요.`,
+        body: missingReminderMessage.trim() || `${pollTitle} 투표에 응답해 주세요.`,
       });
       if (
         missingReminderOperation.current.id !== operationId ||
@@ -965,9 +1017,7 @@ export function PollScreen({
         <PollStateScroller
           androidContentBottomPadding={androidContentBottomPadding}
           state="detailError">
-          <Button accessibilityLabel="투표 목록으로 돌아가기" onPress={closeDetail} variant="ghost">
-            목록으로
-          </Button>
+          <FaithLogHeaderIconButton accessibilityLabel="투표 목록으로 돌아가기" iconName="list" onPress={closeDetail} />
           <PollErrorState error={detailState.error} onRetry={() => loadDetail(selectedPollId)} />
         </PollStateScroller>
       );
@@ -1010,6 +1060,7 @@ export function PollScreen({
                   contextLabel={`${state.user.name}님`}
                   detail={detailState.detail}
                   onBack={closeDetail}
+                  {...(openCloseConfirmation ? {onClosePoll: openCloseConfirmation} : {})}
                   onOpenAdminMode={onOpenAdminMode}
                   onOpenNotifications={onOpenNotifications}
                   onSendMissingReminder={openMissingReminder}
@@ -1067,6 +1118,7 @@ export function PollScreen({
                   contextLabel={`${state.user.name}님`}
                   detail={detailState.detail}
                   onBack={closeDetail}
+                  {...(openCloseConfirmation ? {onClosePoll: openCloseConfirmation} : {})}
                   onOpenAdminMode={onOpenAdminMode}
                   onOpenNotifications={onOpenNotifications}
                   onSendMissingReminder={openMissingReminder}
@@ -1105,6 +1157,7 @@ export function PollScreen({
           contextLabel={`${state.user.name}님`}
           detail={detailState.detail}
           onBack={closeDetail}
+          {...(openCloseConfirmation ? {onClosePoll: openCloseConfirmation} : {})}
           onOpenAdminMode={onOpenAdminMode}
           onOpenNotifications={onOpenNotifications}
           onSendMissingReminder={openMissingReminder}
@@ -1168,9 +1221,23 @@ export function PollScreen({
         </ScrollView>
         )}
         <DutyConfirmSheet
+          busy={actionState?.kind === 'close'}
+          cancelAccessibilityLabel="투표 마감 취소"
+          confirmAccessibilityLabel="투표 마감 확인"
+          confirmLabel="마감하기"
+          message={activeDetail?.paymentCategory === 'COFFEE'
+            ? '마감하면 응답을 수정할 수 없고, 최종 선택을 기준으로 커피 청구가 생성됩니다.'
+            : '마감하면 새 응답을 받거나 기존 응답을 수정할 수 없습니다.'}
+          onCancel={() => {if (!closeInFlight.current) setCloseTarget(null);}}
+          onConfirm={confirmPollClose}
+          title="이 투표를 마감할까요?"
+          visible={closeConfirmationVisible}
+        />
+        <DutyConfirmSheet
           busy={missingReminderState.status === 'sending'}
           cancelAccessibilityLabel="투표 미응답자 알림 취소"
           confirmAccessibilityLabel="투표 미응답자 알림 보내기 확인"
+          confirmDisabled={missingReminderMessage.trim().length > 240}
           confirmLabel="알림 보내기"
           confirmVariant="primary"
           message={
@@ -1185,8 +1252,19 @@ export function PollScreen({
           }}
           onConfirm={confirmMissingReminder}
           title="미응답자에게 알림을 보낼까요?"
-          visible={missingReminderConfirmVisible}
-        />
+          visible={missingReminderConfirmVisible}>
+          {missingReminderConfirmVisible ? (
+            <TextField
+              accessibilityLabel="투표 미응답자 알림 메시지"
+              editable={missingReminderState.status !== 'sending'}
+              error={missingReminderMessage.trim().length > 240 ? '본문은 240자 이내로 입력해 주세요.' : undefined}
+              label="알림 메시지 (선택)"
+              onChangeText={setMissingReminderMessage}
+              placeholder={'비워 두면 기본 문구로 발송합니다.'}
+              value={missingReminderMessage}
+            />
+          ) : null}
+        </DutyConfirmSheet>
       </KeyboardAvoidingView>
     );
   }
@@ -1413,6 +1491,7 @@ function PollDetailHeader({
   contextLabel,
   detail,
   onBack,
+  onClosePoll,
   onOpenAdminMode,
   onOpenNotifications,
   onSendMissingReminder,
@@ -1425,6 +1504,7 @@ function PollDetailHeader({
   contextLabel: string;
   detail: PollDetail;
   onBack: () => void;
+  onClosePoll?: () => void;
   onOpenAdminMode: () => void;
   onOpenNotifications: () => void;
   onSendMissingReminder: () => void;
@@ -1442,30 +1522,14 @@ function PollDetailHeader({
         title={getPollDetailTitle(detail)}
         titleActions={(
           <>
-            <Pressable
-              accessibilityLabel="투표 목록으로 돌아가기"
-              accessibilityRole="button"
-              onPress={onBack}
-              style={styles.figmaBackButton}>
-              <Text style={styles.figmaBackButtonText}>목록</Text>
-            </Pressable>
+            <FaithLogHeaderIconButton accessibilityLabel="투표 목록으로 돌아가기" iconName="list" onPress={onBack} />
             {showMissingReminder ? (
-              <Pressable
+              <FaithLogHeaderIconButton
                 accessibilityLabel="투표 미응답자 알림 보내기"
-                accessibilityRole="button"
-                accessibilityState={{busy: reminderLoading, disabled: reminderLoading}}
-                disabled={reminderLoading}
+                busy={reminderLoading}
+                iconName="bell"
                 onPress={onSendMissingReminder}
-                style={({pressed}) => [
-                  styles.figmaReminderButton,
-                  reminderLoading ? styles.addOptionButtonDisabled : null,
-                  pressed ? styles.pressed : null,
-                ]}>
-                <IconexIcon color={colors.primary} name="bell" size={15} strokeWidth={2.2} />
-                <Text style={styles.figmaReminderButtonText}>
-                  {reminderLoading ? '확인 중' : '알림'}
-                </Text>
-              </Pressable>
+              />
             ) : null}
             <ContentShareActions
               campusId={campusId}
@@ -1483,10 +1547,11 @@ function PollDetailHeader({
         </Text>
         <View style={styles.figmaSmallChip}>
           <Text style={styles.figmaSmallChipText}>
-            {isPollActionable(detail) ? getPollDeadlineLabel(detail.endsAt) : getPollStatusLabel('CLOSED')}
+            {isPollActionable(detail) ? getPollDeadlineLabel(detail.endsAt) : getPollStatusLabel(detail.status === 'SCHEDULED' ? 'SCHEDULED' : 'CLOSED')}
           </Text>
         </View>
       </View>
+      {onClosePoll ? <Button accessibilityLabel="투표 마감" onPress={onClosePoll} size="compact" variant="secondary">투표 마감</Button> : null}
       {detail.status === 'SCHEDULED' ? (
         <InlineNotice message="아직 시작 전인 투표라 응답과 댓글 작성이 제한됩니다." tone="warning" />
       ) : null}
@@ -1612,14 +1677,8 @@ function ResponsePanel({
           </Pressable>
         ) : null}
       </View>
-      {hasResponse ? (
-        <InlineNotice
-          message={
-            isOpen
-              ? '이미 응답했어요. 마감 전까지 선택을 바꾸고 다시 저장할 수 있습니다.'
-              : '마감된 투표라 저장된 응답만 확인할 수 있습니다.'
-          }
-          tone={isOpen ? 'info' : 'warning'}
+      {hasResponse && isOpen ? (
+        <InlineNotice message="이미 응답했어요. 마감 전까지 선택을 바꿀 수 있어요." tone="info"
         />
       ) : null}
       {detail.pollType === 'COFFEE' ? (
@@ -1994,7 +2053,7 @@ function ResultsPanel({
             {actionError ? <ActionErrorCard error={actionError} /> : null}
           </View>
         )}
-        renderItem={null}
+        renderItem={() => null}
       />
     );
   }
@@ -2555,10 +2614,11 @@ async function fetchPollResultState(
   accessToken: string,
   campusId: unknown,
   pollId: unknown,
+  background = false,
 ): Promise<{results: PollResults | null; error: ApiError | null}> {
   try {
     return {
-      results: await fetchPollResults(accessToken, campusId, pollId),
+      results: await fetchPollResults(accessToken, campusId, pollId, background),
       error: null,
     };
   } catch (error) {
@@ -2776,7 +2836,7 @@ function getPollStatusLabel(status: string) {
     case 'CLOSED':
       return '마감';
     case 'SCHEDULED':
-      return '예정';
+      return '시작 전';
     default:
       return status;
   }
@@ -3010,38 +3070,6 @@ const styles = StyleSheet.create({
     color: colors.subtleText,
     fontSize: 15,
     marginTop: 2,
-  },
-  figmaBackButton: {
-    alignItems: 'center',
-    backgroundColor: pollColors.chip,
-    borderRadius: 12,
-    flexShrink: 0,
-    minHeight: control.compactHeight,
-    justifyContent: 'center',
-    minWidth: 52,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  figmaBackButtonText: {
-    color: pollColors.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  figmaReminderButton: {
-    alignItems: 'center',
-    backgroundColor: colors.primarySoft,
-    borderRadius: 12,
-    flexDirection: 'row',
-    flexShrink: 0,
-    gap: 4,
-    height: 34,
-    justifyContent: 'center',
-    paddingHorizontal: 9,
-  },
-  figmaReminderButtonText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
   },
   figmaCampusChip: {
     alignItems: 'center',

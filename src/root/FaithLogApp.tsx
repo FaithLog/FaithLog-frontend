@@ -1,4 +1,5 @@
 import {createCompanionServerApi} from '../companions/companionServerApi';
+import {companionAppearanceStorage} from '../companions/companionAppearanceStorage';
 import {companionPendingStorage} from '../companions/companionPendingStorage';
 import {pickValidationFieldErrors} from '../api/validationErrors';
 import {
@@ -23,6 +24,7 @@ import {
   Pressable,
   SafeAreaView,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   StatusBar,
@@ -69,9 +71,12 @@ import type {
   PrayerWeekSummary,
   UserRole,
 } from '../api/types';
-import {CompanionProvider, isCompanionPreviewEnabled} from '../companions/CompanionProvider';
+import {NewFriendsAnnouncement} from '../companions/NewFriendsAnnouncement';
+import {CompanionProvider, isCompanionPreviewEnabled, useCompanions} from '../companions/CompanionProvider';
 import {CompanionGarden} from '../companions/CompanionGarden';
 import {CompanionPages} from '../companions/CompanionPages';
+import {BibleQuizScreen} from '../quiz/BibleQuizScreen';
+import {createBibleQuizApi, quizProgressStorage} from '../quiz/bibleQuizApi';
 import {getMissionPeriodKeys, type CompanionPage} from '../companions/companionModel';
 import {AdminScreen} from '../admin/AdminScreen';
 import {
@@ -428,6 +433,7 @@ export function FaithLogApp() {
   const [notificationPollTarget, setNotificationPollTarget] = useState<PollOpenTarget | null>(null);
   const [notificationWeeklyMaterialTarget, setNotificationWeeklyMaterialTarget] =
     useState<NotificationWeeklyMaterialTarget | null>(null);
+  const [gardenOpenRequest, setGardenOpenRequest] = useState<{generation: number; key: number} | null>(null);
   const initialAuthenticatedRouteAppliedRef = useRef(false);
   const initialNotificationOpenHandledRef = useRef(false);
   const notificationOpenSequenceRef = useRef(0);
@@ -873,6 +879,9 @@ export function FaithLogApp() {
               setNotificationPollTarget(null);
               setNotificationWeeklyMaterialTarget(null);
             }
+            setGardenOpenRequest(target.params.openGarden && isCompanionPreviewEnabled()
+              ? {generation: requestGeneration, key: requestSequence}
+              : null);
             setRoute(target.route);
           },
           intent: campusNavigationIntent,
@@ -941,7 +950,7 @@ export function FaithLogApp() {
 
   useEffect(() => {
     let active = true;
-    const handleUrl = (rawUrl: string | null) => {
+    const handleUrl = (rawUrl: string | null | undefined) => {
       if (!active || !rawUrl) return;
       const target = parseContentDeepLink(rawUrl);
       if (!target) return;
@@ -1007,6 +1016,7 @@ export function FaithLogApp() {
                 announcementOpenRequestKey={announcementOpenRequestKey}
                 campusNavigation={campusNavigationIntentRef.current}
                 entryTarget={entryTarget}
+                gardenOpenRequestKey={gardenOpenRequest?.generation === getAuthSessionGeneration() ? gardenOpenRequest.key : null}
                 notificationPollTarget={notificationPollTarget}
                 notificationWeeklyMaterialTarget={notificationWeeklyMaterialTarget}
                 onNotificationPollTargetHandled={() => setNotificationPollTarget(null)}
@@ -1969,7 +1979,8 @@ function StatusCard({
 function AuthenticatedShell(props: ComponentProps<typeof AuthenticatedShellContent>) {
   const campusId = props.state.selectedCampus.campusId;
   const api = useMemo(() => createCompanionServerApi(campusId, () => resolveCurrentAccessToken(() => undefined),companionPendingStorage(props.state.user.id)), [campusId,props.state.user.id]);
-  return <CompanionProvider {...(isCompanionPreviewEnabled()?{api}:{})} key={`${getAuthSessionGeneration()}:${props.state.user.id}:${props.state.selectedCampus.campusId}`}>
+  const appearanceStorage = useMemo(() => companionAppearanceStorage(props.state.user.id), [props.state.user.id]);
+  return <CompanionProvider {...(isCompanionPreviewEnabled()?{api,appearanceStorage}:{})} key={`${getAuthSessionGeneration()}:${props.state.user.id}:${props.state.selectedCampus.campusId}`}>
     <AuthenticatedShellContent {...props} />
   </CompanionProvider>;
 }
@@ -1979,6 +1990,7 @@ function AuthenticatedShellContent({
   announcementOpenRequestKey,
   campusNavigation,
   entryTarget,
+  gardenOpenRequestKey = null,
   notificationPollTarget = null,
   notificationWeeklyMaterialTarget = null,
   onNotificationPollTargetHandled = () => {},
@@ -1996,6 +2008,7 @@ function AuthenticatedShellContent({
   campusNavigation: CampusNavigationIntentCoordinator;
   entryTarget: EntryTarget | null;
   notificationPollTarget?: PollOpenTarget | null;
+  gardenOpenRequestKey?: number | null;
   notificationWeeklyMaterialTarget?: NotificationWeeklyMaterialTarget | null;
   onNotificationPollTargetHandled?: () => void;
   onNotificationWeeklyMaterialTargetHandled?: () => void;
@@ -2008,10 +2021,32 @@ function AuthenticatedShellContent({
   setAnnouncementInitialId: (id: number | null) => void;
 }) {
   const androidShellInsets = useAndroidShellLayoutInsets();
-  const [userHomeView, setUserHomeView] = useState<'dashboard' | 'monthlyCalendar' | 'shepherdAttendance' | 'companions'>('dashboard');
+  const [userHomeView, setUserHomeView] = useState<'dashboard' | 'monthlyCalendar' | 'shepherdAttendance' | 'companions' | 'bibleQuiz'>('dashboard');
+  const quizApi = useMemo(() => createBibleQuizApi(() => resolveCurrentAccessToken(() => undefined)), []);
+  const quizStorage = useMemo(() => quizProgressStorage(state.user.id), [state.user.id]);
+  const {refresh: refreshCompanions} = useCompanions();
+  const onMissionProgressChanged = useCallback(() => {void refreshCompanions();}, [refreshCompanions]);
+  const quizOrigin = useRef<'dashboard' | 'companions'>('dashboard');
+  useEffect(() => {
+    let mounted = true;
+    void quizStorage.read().then(pending => {
+      if (mounted && pending) {
+        setUserHomeView(view => view === 'dashboard' ? 'bibleQuiz' : view);
+      }
+    }).catch(() => undefined);
+    return () => {mounted = false;};
+  }, [quizStorage]);
   const [companionPage, setCompanionPage] = useState<CompanionPage>('manage');
+  useEffect(() => {
+    if (gardenOpenRequestKey === null) return;
+    setCompanionPage('manage');
+    setUserHomeView('companions');
+  }, [gardenOpenRequestKey]);
   const [calendarInitialDate, setCalendarInitialDate] = useState<string | null>(null);
-  const companionScrollRef = useRef<ScrollView>(null);
+  const companionScrollRef = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (userHomeView === 'bibleQuiz') companionScrollRef.current?.scrollTo({y: 0, animated: false});
+  }, [userHomeView]);
   const [companionDragging, setCompanionDragging] = useState(false);
   const [shepherdAttendanceHome, setShepherdAttendanceHome] = useState<{campusId: number; data: ShepherdAttendanceHome} | null>(null);
   const [profileView, setProfileView] = useState<
@@ -2648,12 +2683,19 @@ function AuthenticatedShellContent({
             user={state.user}
           />
         ) : route === 'userHome' ? (
-          userHomeView === 'companions' && isCompanionPreviewEnabled() ? (
+          userHomeView === 'bibleQuiz' ? (
+            <BibleQuizScreen api={quizApi} storage={quizStorage} onPointsChanged={onMissionProgressChanged}
+              onBack={() => {if (quizOrigin.current === 'companions') setCompanionPage('missions'); setUserHomeView(quizOrigin.current);}} />
+          ) : userHomeView === 'companions' && isCompanionPreviewEnabled() ? (
             <CompanionPages
+              key={`companion-page-${gardenOpenRequestKey ?? 'manual'}`}
               initialPage={companionPage}
+              onQuiz={() => {quizOrigin.current = 'companions'; setUserHomeView('bibleQuiz');}}
+              decorationScope={`faithlog.garden.decorations.${state.user.id}.${state.selectedCampus.campusId}`}
+              onDragStateChange={setCompanionDragging}
               onScrollTop={() => companionScrollRef.current?.scrollTo({y: 0, animated: true})}
               onBack={() => setUserHomeView('dashboard')}
-              onActivity={(target, recordDate) => {if (target === 'calendar') {setCalendarInitialDate(recordDate ?? getMissionPeriodKeys(new Date()).daily); setUserHomeView('monthlyCalendar');} else {if(target==='devotion'&&recordDate)setDevotionInitialDate(recordDate);setUserHomeView('dashboard'); setRoute(target);}}}
+              onActivity={(target, recordDate) => {if (target === 'calendar') {setCalendarInitialDate(recordDate ?? getMissionPeriodKeys(new Date()).daily); setUserHomeView('monthlyCalendar');} else {if(target==='devotion'&&recordDate)setDevotionInitialDate(recordDate);setUserHomeView('dashboard');if(target==='prayers')openPrayers('input');else setRoute(target);}}}
             />
           ) : userHomeView === 'monthlyCalendar' ? (
             <MonthlyCalendarScreen
@@ -2687,7 +2729,7 @@ function AuthenticatedShellContent({
             />
           ) : (
             <UserHomeDashboard
-              onCompanionDragChange={setCompanionDragging}
+              onOpenQuiz={() => {quizOrigin.current = 'dashboard'; setUserHomeView('bibleQuiz');}}
               onOpenCompanions={(page) => {setCompanionPage(page); setUserHomeView('companions');}}
               onOpenAnnouncements={() => {
                 setAnnouncementInitialId(null);
@@ -2737,6 +2779,7 @@ function AuthenticatedShellContent({
             initialSelectedDate={devotionInitialDate}
             onOpenAdminMode={openAdminMode}
             onOpenNotifications={openNotificationSettings}
+            onWeeklySaved={onMissionProgressChanged}
             setAuthState={setAuthState}
             state={state}
           />
@@ -3065,8 +3108,8 @@ function CampusDetailScreen({
 }
 
 function UserHomeDashboard({
-  onCompanionDragChange,
   onOpenCompanions,
+  onOpenQuiz,
   canOpenAdminMode,
   onOpenAdminMode,
   onOpenAnnouncements,
@@ -3085,8 +3128,8 @@ function UserHomeDashboard({
   state,
   yearlyRecap,
 }: {
-  onCompanionDragChange: (dragging: boolean) => void;
   onOpenCompanions: (page: CompanionPage) => void;
+  onOpenQuiz: () => void;
   canOpenAdminMode: boolean;
   onOpenAdminMode: () => void;
   onOpenAnnouncements: () => void;
@@ -3333,7 +3376,10 @@ function UserHomeDashboard({
         </Text>
       </View>
 
-      {isCompanionPreviewEnabled() ? <CompanionGarden onOpen={onOpenCompanions} onDragStateChange={onCompanionDragChange} /> : null}
+      {campusReady && isCompanionPreviewEnabled() ? <NewFriendsAnnouncement /> : null}
+      {isCompanionPreviewEnabled() ? <CompanionGarden mode="home" onOpen={onOpenCompanions} onOpenQuiz={onOpenQuiz}
+        decorationScope={`faithlog.garden.decorations.${state.user.id}.${campusId}`} /> :
+        <Button variant="secondary" accessibilityLabel="오늘의 성경 퀴즈 풀기" onPress={onOpenQuiz}>퀴즈 풀기</Button>}
 
       {yearlyRecap ? (
         <YearlyRecapHomeCard

@@ -13,15 +13,18 @@ vi.mock('../components/ui', async () => {
   const {createElement} = await import('react');
   const host = (name: string) => ({children, ...props}: React.PropsWithChildren<Record<string, unknown>>) => createElement(name, props, children);
   const Button = host('Button');
-  return {Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
+  return {FaithLogHeaderIconButton: host('Button'), Button, TextField: host('TextField'), Chip: host('Chip'), DangerConfirmSheet: (props: {visible: boolean; onConfirm: () => void; onCancel: () => void}) => props.visible ? createElement('ConfirmSheet', props) : null};
 });
 vi.mock('../characters/BibleFriendDesignSprite', async () => ({BibleFriendDesignSprite: (props: Record<string, unknown>) => React.createElement('Sprite', props)}));
+vi.mock('../characters/BibleFriendFarmSprite', () => ({BibleFriendFarmSprite: (props: Record<string, unknown>) => React.createElement('FarmSprite', props)}));
 vi.mock('./GardenBackground', () => ({GardenBackground: (props: Record<string, unknown>) => React.createElement('GardenBackground', props)}));
+vi.mock('./FarmHudAssets', () => ({FarmHudIcon: () => null}));
 vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete: () => void}) => React.createElement('DrawScene', props)}));
 
 import type {DailyMissionApi, DailyMissionSnapshot} from './dailyMissionContract';
 import {getMissionPeriodKeys} from './companionModel';
 import {CompanionProvider} from './CompanionProvider';
+vi.mock('./CompanionGarden', () => ({CompanionGarden: () => null}));
 import {CompanionPages} from './CompanionPages';
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 let tree: ReactTestRenderer | undefined;
@@ -77,14 +80,14 @@ describe('companion page flows', () => {
     expect(cards()).toHaveLength(0);
     expect(text()).toContain('조건에 맞는 친구가 없어요');
     await press('동물 검색과 등급 필터 초기화');
-    expect(cards()).toHaveLength(7);
+    expect(cards()).toHaveLength(8);
   });
 
   it('collects all ready rewards once and leaves incomplete missions untouched', async () => {
     await render('missions');
     const collect = button('완료한 미션 보상 모두 받기');
     await act(async () => {collect.props.onPress(); collect.props.onPress();});
-    expect(text()).toContain('1,210');
+    expect(text()).toContain('1,250');
     expect(button('출석 수령 완료').props.disabled).toBe(true);
     expect(button('큐티 하러 가기')).toBeDefined();
     expect(button('말씀 읽기 하러 가기')).toBeDefined();
@@ -96,10 +99,10 @@ describe('companion page flows', () => {
     const activity = vi.fn();
     await render('missions', activity);
     await press('출석 보상 받기');
-    expect(text()).toContain('1,210');
+    expect(text()).toContain('1,250');
     expect(button('출석 수령 완료').props.disabled).toBe(true);
     await press('기도 하러 가기'); expect(activity).toHaveBeenCalledWith('calendar',expect.any(String));
-    await press('뽑기 화면 이동'); expect(text()).toContain('1,210');
+    await press('뽑기 화면 이동'); expect(text()).toContain('1,250');
     await press('미션 화면 이동'); expect(button('출석 수령 완료').props.disabled).toBe(true);
     await press('월간 미션 보기');
     expect(button('월간 벌금 없음 보상 받기').props.disabled).toBe(true);
@@ -153,16 +156,20 @@ describe('companion page flows', () => {
     expect(button('정원에서 빼기')).toBeDefined();
     await press('선택한 동물 상세 닫기');
     await press('미배치 보기');
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(3);
     expect(cards().every(n => !n.props.accessibilityLabel.includes('배치 중'))).toBe(true);
   });
-  it('filters rarities without opening a separate filter menu and resets the result', async () => {
+  it('filters rarities from the expandable filter panel and resets the result', async () => {
     await render('manage');
+    await press('동물 등급 및 정렬 설정');
     await press('유니크 필터');
     const cards = () => tree!.root.findAllByType('Pressable' as React.ElementType).filter(n => n.props.accessibilityLabel?.includes('상세 보기'));
     expect(cards()).toHaveLength(1);
+    await press('레전더리 필터');
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.props.accessibilityLabel).toContain('전설 고양이');
     await press('동물 검색과 등급 필터 초기화');
-    expect(cards()).toHaveLength(7);
+    expect(cards()).toHaveLength(8);
     await press('동물 보유 많은 순 정렬');
     expect(button('동물 보유 많은 순 정렬').props.variant).toBe('primary');
   });

@@ -143,10 +143,9 @@ describe('CoffeeDutyScreen canonical duty navigation', () => {
     await press(renderer, '커피 정산 미납 보기');
     expect(mocks.fetchAdminCampusChargesForMyAccounts).toHaveBeenLastCalledWith('A1', 1, expect.objectContaining({status: 'UNPAID', page: 0}));
     expect(mocks.fetchMyDutyAssignment).toHaveBeenCalledTimes(1);
-    await press(renderer, '커피 정산 이전 기록 보기');
-    expect(mocks.fetchAdminCampusChargesForMyAccounts).toHaveBeenLastCalledWith('A1', 1, expect.objectContaining({status: 'UNPAID', page: 0, includeArchived: true}));
+    expect(rendered(renderer)).not.toContain('이전 기록 보기');
     await press(renderer, '커피 정산 전체 보기');
-    expect(mocks.fetchAdminCampusChargesForMyAccounts).toHaveBeenLastCalledWith('A1', 1, expect.objectContaining({status: 'ALL', page: 0, includeArchived: true}));
+    expect(mocks.fetchAdminCampusChargesForMyAccounts).toHaveBeenLastCalledWith('A1', 1, expect.objectContaining({status: 'ALL', page: 0, includeArchived: false}));
     await act(async () => renderer.unmount());
   });
 

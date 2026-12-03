@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { BIBLE_FRIEND_DESIGN_CATALOG } from './bibleFriendDesignCatalog.ts';
+import { BIBLE_FRIEND_DESIGN_CATALOG, isWinterCompanion } from './bibleFriendDesignCatalog.ts';
 import { BIBLE_FRIEND_DEFAULT_DRAW_POOL } from './bibleFriendDesignDraw.ts';
 
 const root = resolve('assets/characters/bible-friends/designs');
@@ -11,11 +11,11 @@ const manifest = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')
 describe('collectible design files', () => {
   it('matches all catalog IDs and default weights to the exported PNG manifest', () => {
     expect(manifest.designs).toHaveLength(130);
-    expect(manifest.totalWeight * 10000).toBe(BIBLE_FRIEND_DEFAULT_DRAW_POOL.totalWeight);
-    expect(manifest.designs.map(design => design.id)).toEqual(BIBLE_FRIEND_DESIGN_CATALOG.filter(d=>d.friendId!=='jesus').map(design => design.id));
-    for (const design of BIBLE_FRIEND_DESIGN_CATALOG.filter(d=>d.friendId!=='jesus')) {
+    expect(manifest.totalWeight * 30000).toBe(BIBLE_FRIEND_DEFAULT_DRAW_POOL.totalWeight);
+    expect(manifest.designs.map(design => design.id)).toEqual(BIBLE_FRIEND_DESIGN_CATALOG.filter(d=>d.friendId!=='jesus' && d.friendId!=='legendary-cat' && !isWinterCompanion(d.id)).map(design => design.id));
+    for (const design of BIBLE_FRIEND_DESIGN_CATALOG.filter(d=>d.friendId!=='jesus' && d.friendId!=='legendary-cat' && !isWinterCompanion(d.id))) {
       const exported = manifest.designs.find(item => item.id === design.id);
-      expect(exported).toMatchObject({...design,weight:design.weight/9999});
+      expect(exported).toMatchObject({...design,weight:design.weight/9899});
     }
   });
 
