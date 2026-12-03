@@ -109,6 +109,26 @@ describe('server companion state ownership',()=>{
   expect(current.state.points).toBe(17);
   expect(current.state.inventory).toEqual(s.inventory);
  });
+ it('refreshes draft eligibility and claims attendance while the garden is still loading', async () => {
+  const s = snapshot(1000);
+  const api = apiFor(s);
+  let finishGarden!: (value: ServerSnapshot) => void;
+  api.load = vi.fn(() => new Promise<ServerSnapshot>(resolve => {finishGarden = resolve;}));
+  api.loadMissions = vi.fn(async report => report({daily: s.daily, attendance: s.attendance}));
+  api.claim = vi.fn(async () => ({
+   balance: 1050, attendance: {...s.attendance, balance: 1050, claimed: true},
+  }));
+  await mount(api);
+  expect(current.busy).toBe(true);
+  await act(async () => current.refreshDaily());
+  expect(current.daily.snapshot?.missions.find(mission => mission.mission === 'PRAYER')?.status).toBe('READY');
+  await act(async () => {
+   expect(await current.perform!({type:'claim', missionId:'attendance', periodKey:'server', status:'ready'})).toBe(true);
+  });
+  await act(async () => finishGarden(s));
+  expect(current.missionProgress?.attendance?.claimed).toBe(true);
+  expect(current.state.points).toBe(1050);
+ });
  it('preserves pending garden edits and rejects repeated mission taps during a claim',async()=>{
   const s=snapshot(7);const api=apiFor(s);let release!:()=>void;
   api.claim=vi.fn(async()=>{await new Promise<void>(resolve=>{release=resolve;});return{balance:37,daily:s.daily};});

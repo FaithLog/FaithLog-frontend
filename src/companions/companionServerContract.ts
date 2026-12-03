@@ -52,6 +52,7 @@ export type CompanionServerApi = {
   loadGardenShop?: () => Promise<GardenShopSnapshot>;
   purchaseGardenDecoration?: (id: string, expectedPrice: number) => Promise<GardenShopSnapshot>;
  load:(onCollection?: (collection: Pick<ServerSnapshot, 'garden' | 'inventory'>) => void, onBalance?: (balance: number) => void, onMissions?: (progress: MissionProgress) => void)=>Promise<ServerSnapshot>;garden:(garden:Garden)=>Promise<Garden>;
+ loadMissions?:(onProgress: (progress: MissionProgress) => void)=>Promise<void>;
  claim:(id:string)=>Promise<ClaimUpdate>;draw:(count:1|10)=>Promise<Operation>;
  sell:(id:BibleFriendDesignId,quantity:number)=>Promise<Operation>;
  recordGardenVisit?:()=>Promise<void>;
