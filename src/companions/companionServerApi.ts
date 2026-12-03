@@ -191,24 +191,54 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
     `/api/v1/companions/me/garden/decorations/${encodeURIComponent(id)}/purchase`,
     parseGardenShop, 'POST', {expectedPrice},
   ),
-  async load(){
+  async load(onCollection, onBalance, onMissions){
    if(mutation)throw new Error('거래 처리 중이에요.');const old=await pending();if(old){mutation=true;try{await execute(old);}finally{mutation=false;}}
-   const snapshotRequests=Promise.all([
-    request('/api/v1/companions/me/garden',parseGarden),daily.load(),
-    request('/api/v1/points/me/attendance',parseAttendance),
-    request(`/api/v1/campuses/${encodeURIComponent(campusId)}/missions/me?includePrayerTopic=true`,parsePeriods),
+   const collectionRequest = Promise.all([request('/api/v1/companions/me/garden', parseGarden), loadInventory()])
+    .then(([garden, inventory]) => {
+     const collection = {garden, inventory};
+     onCollection?.(collection);
+     return collection;
+    });
+   const snapshotRequests=Promise.allSettled([
+    daily.load().then(daily => {onMissions?.({daily}); return daily;}),
+    request('/api/v1/points/me/attendance',parseAttendance)
+     .then(attendance => {onMissions?.({attendance}); return attendance;}),
+    request(`/api/v1/campuses/${encodeURIComponent(campusId)}/missions/me?includePrayerTopic=true`,parsePeriods)
+     .then(periods => {onMissions?.({periods}); return periods;}),
     request('/api/v1/companions/me/backgrounds',v=>array(v).flatMap(x=>{const r=object(x);if(typeof r.owned!=='boolean'||typeof r.backgroundId!=='string'||!isGardenBackgroundId(r.backgroundId))throw new Error('Invalid background');return r.owned?[r.backgroundId]:[];})),
     request('/api/v1/companions/draw-pools',v=>array(v).map(x=>{const r=object(x);const entries=array(r.entries).map(e=>{const p=object(e);return{designId:designId(p.designId),weight:integer(p.weight,1)};});const totalWeight=integer(r.totalWeight,1);if(entries.reduce((s,e)=>s+e.weight,0)!==totalWeight)throw new Error('Invalid weights');return{poolVersion:string(r.poolVersion),unitCost:integer(r.unitCost,1),totalWeight,entries};})),
     request('/api/v1/companions/sale-prices',v=>{const result={LEGENDARY:50,MIRACLE:1000000} as ServerSnapshot['prices'];for(const x of array(v)){const r=object(x);result[rarity(r.rarity)]=integer(r.unitPrice,1);}if(Object.keys(result).length!==7)throw new Error('Invalid prices');return result;}),
     request('/api/v1/companions/me/draws?page=0',v=>array(v).map(x=>{const r=object(x);return{result:parseOperation(r.result),createdAt:date(r.createdAt)};})),
     loadCatalog(),
    ]);
-   const [snapshot,inventory,balance]=await Promise.all([
-    snapshotRequests,
-    loadInventory(),
-    snapshotRequests.then(()=>request('/api/v1/points/me/wallet',v=>integer(object(v).balance))),
+   const walletRequest = snapshotRequests
+    .then(() => request('/api/v1/points/me/wallet', v => integer(object(v).balance)))
+    .then(balance => {
+     onBalance?.(balance);
+     return balance;
+    });
+   const [collectionResult, snapshotResult, walletResult] = await Promise.allSettled([
+    collectionRequest, snapshotRequests, walletRequest,
    ]);
-   const [garden,dailyResult,attendance,periods,backgrounds,pools,prices,history,catalog]=snapshot;
+   if (collectionResult.status === 'rejected') throw collectionResult.reason;
+   if (snapshotResult.status === 'rejected') throw snapshotResult.reason;
+   if (walletResult.status === 'rejected') throw walletResult.reason;
+   const {garden, inventory} = collectionResult.value;
+   const snapshot = snapshotResult.value;
+   const balance = walletResult.value;
+   const fulfilled = <T,>(result: PromiseSettledResult<T>) => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+   };
+   const [dailyRequest, attendanceRequest, periodsRequest, backgroundsRequest, poolsRequest, pricesRequest, historyRequest, catalogRequest] = snapshot;
+   const dailyResult = fulfilled(dailyRequest);
+   const attendance = fulfilled(attendanceRequest);
+   const periods = fulfilled(periodsRequest);
+   const backgrounds = fulfilled(backgroundsRequest);
+   const pools = fulfilled(poolsRequest);
+   const prices = fulfilled(pricesRequest);
+   const history = fulfilled(historyRequest);
+   const catalog = fulfilled(catalogRequest);
    pool=pools[0]??null;
    return{balance,inventory,garden,daily:dailyResult,attendance,periods,backgrounds,pool,prices,history,catalog};
   },
