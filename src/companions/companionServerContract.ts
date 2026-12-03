@@ -7,6 +7,7 @@ export type GardenPlacement = {slot:number;designId:BibleFriendDesignId;x:number
 export type Garden = {version:number;backgroundId:GardenBackgroundId|null;placements:GardenPlacement[]};
 export type Operation = {operationId:string;designIds:BibleFriendDesignId[];pointDelta:number;balance:number;policyVersion:string;quantity:number;unitPrice:number};
 export type MissionItem = {mission:string;points:number;status:'INCOMPLETE'|'READY'|'CLAIMED';periodStart:string;periodEnd:string;availableAt:string;expiresAt:string};
+export type MissionProgress = Partial<Pick<ServerSnapshot, "daily" | "attendance" | "periods">>;
 export type ServerSnapshot = {balance:number;inventory:Partial<Record<BibleFriendDesignId,number>>;garden:Garden;daily:DailyMissionSnapshot;attendance:{date:string;points:number;claimed:boolean;balance:number};periods:{serverNow:string;balance:number;missions:MissionItem[]};backgrounds:GardenBackgroundId[];pool:{poolVersion:string;unitCost:number;totalWeight:number;entries:Array<{designId:BibleFriendDesignId;weight:number}>}|null;prices:Record<BibleFriendRarity,number>;history:Array<{result:Operation;createdAt:string}>;catalog:BibleFriendDesignId[]};
 export type ClaimUpdate = {balance:number} & ({daily:ServerSnapshot['daily']} | {attendance:ServerSnapshot['attendance']} | {periods:ServerSnapshot['periods']});
 export type CompanionCareAction = 'FEED' | 'PET' | 'PLAY' | 'CLEAN' | 'SLEEP';
@@ -50,7 +51,8 @@ export type CompanionServerApi = {
   friendGardens?: FriendGardenApi;
   loadGardenShop?: () => Promise<GardenShopSnapshot>;
   purchaseGardenDecoration?: (id: string, expectedPrice: number) => Promise<GardenShopSnapshot>;
- load:()=>Promise<ServerSnapshot>;garden:(garden:Garden)=>Promise<Garden>;
+ load:(onCollection?: (collection: Pick<ServerSnapshot, 'garden' | 'inventory'>) => void, onBalance?: (balance: number) => void, onMissions?: (progress: MissionProgress) => void)=>Promise<ServerSnapshot>;garden:(garden:Garden)=>Promise<Garden>;
+ loadMissions?:(onProgress: (progress: MissionProgress) => void)=>Promise<void>;
  claim:(id:string)=>Promise<ClaimUpdate>;draw:(count:1|10)=>Promise<Operation>;
  sell:(id:BibleFriendDesignId,quantity:number)=>Promise<Operation>;
  recordGardenVisit?:()=>Promise<void>;

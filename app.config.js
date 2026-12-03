@@ -24,7 +24,8 @@ const announcementImagePickerPlugin = [
   },
 ];
 const firebasePlugins = [
-  '@react-native-firebase/app',
+  // Firebase SPM requires dynamic linkage. Keep CocoaPods for the static iOS frameworks.
+  ['@react-native-firebase/app', {ios: {disableSPM: true}}],
   [
     '@react-native-firebase/analytics',
     {
@@ -106,6 +107,7 @@ module.exports = ({config}) => {
       announcementImagePickerPlugin,
       'expo-sharing',
       ...firebasePlugins,
+      './plugins/withIosFirebaseInitialization',
       './plugins/withAndroidReleaseRecommendations',
     ],
     ios: {

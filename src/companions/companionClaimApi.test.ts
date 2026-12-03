@@ -40,3 +40,47 @@ describe('reward responses without unrelated reloads',()=>{
   await expect(api().claim('prayer')).rejects.toThrow('offline');
  });
 });
+
+it('reports the collection and wallet balance even when another snapshot request fails', async () => {
+ const garden = {version: 1, backgroundId: null, placements: [
+  {slot: 1, designId: 'david-lamb:base', x: 0.4, y: 0.5},
+ ]};
+ request.mockImplementation(async (path, options) => {
+  if (path.endsWith('/garden')) return options.responseParser(garden);
+  if (path.includes('/inventory?')) {
+   return options.responseParser({items: [{designId: 'david-lamb:base', quantity: 1}], total: 1});
+  }
+  if (path.endsWith('/wallet')) return options.responseParser({balance: 1150});
+  if (path.endsWith('/daily-missions')) return options.responseParser(daily);
+  throw new Error('unavailable auxiliary request');
+ });
+ const onCollection = vi.fn();
+ const onBalance = vi.fn();
+ const onMissions = vi.fn();
+
+ await expect(api().load(onCollection, onBalance, onMissions)).rejects.toThrow('unavailable auxiliary request');
+ expect(onCollection).toHaveBeenCalledWith({garden, inventory: {'david-lamb:base': 1}});
+ expect(onBalance).toHaveBeenCalledWith(1150);
+ expect(onMissions).toHaveBeenCalledWith({daily});
+});
+
+
+it('loads attendance and allows its claim while a previous draw cannot be recovered', async () => {
+ const saved = JSON.stringify({key: 'saved-draw', kind: 'draws', body: {poolVersion: 'standard-v2', count: 1}});
+ const storage: PendingStorage = {get: async () => saved, set: vi.fn(), clear: vi.fn()};
+ const attendance = {date: '2026-11-12', points: 50, claimed: false, balance: 1000};
+ request.mockImplementation(async (path, options) => {
+  if (path.endsWith('/attendance')) return options.responseParser(options.method === 'POST'
+   ? {...attendance, balance: 1050, claimed: true} : attendance);
+  if (path.endsWith('/wallet')) return options.responseParser({balance: 1000});
+  throw new Error('draw recovery unavailable');
+ });
+ const client = createCompanionServerApi(7, async () => 'test-only', storage);
+ const onMissions = vi.fn();
+ const onBalance = vi.fn();
+ await expect(client.load(undefined, onBalance, onMissions)).rejects.toThrow('draw recovery unavailable');
+ expect(onMissions).toHaveBeenCalledWith({attendance});
+ expect(onBalance).toHaveBeenCalledWith(1000);
+ await expect(client.claim('attendance')).resolves.toMatchObject({balance: 1050, attendance: {claimed: true}});
+ expect(storage.clear).not.toHaveBeenCalled();
+});

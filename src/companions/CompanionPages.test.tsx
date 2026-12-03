@@ -206,6 +206,25 @@ describe('companion page flows', () => {
     expect(detail.props.silhouette).toBe(true);
     expect(button('정원에 배치하기').props.disabled).toBe(true);
   });
+  it('shows new winter animals as silhouettes and excludes the cat only from the catalog', async () => {
+    await render('manage');
+    const search = (query: string) => act(async () => {
+      tree!.root.findByType('TextField' as React.ElementType).props.onChangeText(query);
+    });
+    const cards = () => tree!.root.findAllByType('Pressable' as React.ElementType)
+      .filter(node => node.props.accessibilityLabel?.includes('상세 보기'));
+    await search('전설 고양이');
+    expect(cards()).toHaveLength(1);
+    await press('전체 도감 보기');
+    expect(cards()).toHaveLength(0);
+    for (const [name, id] of [['순록', 'winter-reindeer:unique'], ['올빼미', 'winter-owl:unique']]) {
+      await search(name!);
+      expect(cards()).toHaveLength(1);
+      expect(cards()[0]!.findByType('Sprite' as React.ElementType).props).toMatchObject({
+        designId: id, silhouette: true,
+      });
+    }
+  });
   it('pages the catalog instead of mounting all 130 sprite atlases', async () => {
     await render('manage'); await press('전체 도감 보기');
     const sprites = tree!.root.findAllByType('Sprite' as React.ElementType);
