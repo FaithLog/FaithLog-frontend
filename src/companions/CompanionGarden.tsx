@@ -1,5 +1,5 @@
 import {GardenCareReminder} from './GardenCareReminder';
-import {CompanionBondPanel, GardenRewardBackground, GardenRewardShelf} from './GardenRewardShelf';
+import {CompanionBondPanel, GardenRewardBackground} from './GardenRewardShelf';
 import {GardenExpeditionCard} from './GardenExpeditionCard';
 import {GardenPhotoPanel} from './GardenPhotoPanel';
 import {GardenPhotoFrame, gardenPhotoRuntime, type GardenPhotoCapture} from './gardenPhotoFrame';
@@ -56,7 +56,7 @@ export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorati
     setDecorationPreview(null);
     setDecorationPanel(null);
   }
-  const {state,server,busy,error,refresh:reloadServer,instances,farmAnimation,careError,careInstance,evolveInstance,baseAppearance,toggleAppearance,wakeInstance,shardBalance,loadShards,boostWithShards,careGifts,claimCareGift,friendGardens,loadGardenShop,purchaseGardenDecoration,expedition,careReminder,gardenRewards,refreshGardenRewards,selectRewardBackground,renameCompanion} = useCompanions();
+  const {state,server,busy,error,refresh:reloadServer,instances,farmAnimation,careError,careInstance,evolveInstance,baseAppearance,toggleAppearance,wakeInstance,shardBalance,loadShards,boostWithShards,careGifts,claimCareGift,friendGardens,loadGardenShop,purchaseGardenDecoration,expedition,careReminder,gardenRewards,refreshGardenRewards,renameCompanion} = useCompanions();
   const catalog = shop?.scope === decorationScope ? shop?.data : null;
   const ownedIds = new Set([
     ...(catalog?.items.filter(item => item.owned).map(item => item.id) ?? []),
@@ -355,15 +355,6 @@ export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorati
         </View>}
     {decorationPanel === null && decorationScope && savedDecorationScope === decorationScope &&
       <Text accessibilityLiveRegion="polite" style={styles.helper}>정원 장식 배치를 저장했어요.</Text>}
-    {mode === 'management' && !decorationPanel && gardenRewards && selectRewardBackground && refreshGardenRewards &&
-      <GardenRewardShelf rewards={gardenRewards} selectBackground={selectRewardBackground} refresh={() => void refreshGardenRewards()}
-        {...(decorations.layout ? {onPlace: (id: DecorationId) => {
-          const layout = decorations.layout;
-          if (!layout) return;
-          const placed = layout.indexOf(id);
-          const slot = placed >= 0 ? placed : Math.max(0, layout.indexOf(null));
-          openDecorationPlacement(id, slot);
-        }} : {})} />}
     {decorations.error && <Button size="compact" variant="secondary" accessibilityLabel="장식 배치 다시 불러오기"
       onPress={decorations.reload}>{decorations.error} 다시 시도</Button>}
     {mode === 'management' && careReminder && <GardenCareReminder api={careReminder} />}
