@@ -307,7 +307,6 @@ export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorati
           </View>
         </> : null}
       </View>
-      {onOpenQuiz ? <Text style={styles.homeQuizReward}>+{QUIZ_LEVELS.EASY.points}~{QUIZ_LEVELS.HARD.points}P</Text> : null}
     </> : <>
     {mode === 'management' && slots.length > 0 && <View style={styles.selector}>
       <Text style={styles.careName}>돌볼 동물 선택</Text>
@@ -497,7 +496,6 @@ const styles = StyleSheet.create({
   homeQuizIcon:{width:24,height:24},
   homeWallet:{backgroundColor:colors.primarySoft},
   homeWalletValue:{...typography.label,color:colors.primary,fontWeight:'700',width:'100%',textAlign:'center'},
-  homeQuizReward:{...typography.caption,color:colors.faith,textAlign:'center'},
   selector:{gap:6},
   selectorRow:{gap:8},
   petCard:{width:92,minHeight:84,padding:6,alignItems:'center',borderWidth:1,borderColor:colors.borderSoft,borderRadius:12,backgroundColor:colors.surface},

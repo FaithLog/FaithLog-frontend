@@ -150,6 +150,7 @@ describe('companion motion lifecycle', () => {
     expect(buttons[1]!.props.accessibilityHint).toBe('정답당 50에서 200포인트 획득');
     const home = JSON.stringify(tree!.toJSON());
     expect(home).not.toContain('퀴즈 정답당');
+    expect(tree!.root.findAllByType('Text' as React.ElementType).map(node => node.children.join(''))).not.toContain('+50~200P');
     expect(home).toContain('1,200');
     expect(home).not.toContain('보유 포인트');
     await act(async () => buttons[1]!.props.onPress());
