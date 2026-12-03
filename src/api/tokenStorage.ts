@@ -385,6 +385,17 @@ export function startPasswordChangeCredentialClear(
   };
 }
 
+type NewFriendsAnnouncementTime = 'firstShown' | 'hiddenUntil';
+
+export async function getNewFriendsAnnouncementTime(field: NewFriendsAnnouncementTime) {
+  const value = Number(await getStorageItem(`faithlog.newFriendsWinter2026.${field}`));
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+export async function saveNewFriendsAnnouncementTime(field: NewFriendsAnnouncementTime, value: number) {
+  await setStorageItem(`faithlog.newFriendsWinter2026.${field}`, String(value));
+}
+
 export async function getStoredSelectedCampusId(): Promise<number | null> {
   const value = await getStorageItem(LAST_SELECTED_CAMPUS_ID_KEY);
   const campusId = value ? Number(value) : null;
