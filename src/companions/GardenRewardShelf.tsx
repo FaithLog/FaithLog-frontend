@@ -42,10 +42,6 @@ export function GardenRewardShelf({rewards, selectBackground, refresh, onPlace}:
     </View>
     <View style={styles.row}>
       <View style={rewardShelfStyles.supply}>
-        <Image accessible={false} source={rewardIcons.snack()} style={rewardShelfStyles.supplyIcon} />
-        <Text style={[styles.caption, rewardShelfStyles.label]}>간식 {rewards.supplies.snacks}개</Text>
-      </View>
-      <View style={rewardShelfStyles.supply}>
         <Image accessible={false} source={rewardIcons.craftMaterial()} style={rewardShelfStyles.supplyIcon} />
         <Text style={[styles.caption, rewardShelfStyles.label]}>꾸미기 재료 {rewards.supplies.craftMaterials}개</Text>
       </View>

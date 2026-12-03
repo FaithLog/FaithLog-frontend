@@ -281,7 +281,7 @@ export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorati
         </Pressable>}
         </Fragment>;
       })}
-      {!photoMode && slots.length === 0 ? <View style={styles.empty}><Text style={styles.helper}>동물 관리에서 함께할 친구를 골라주세요</Text></View> : null}
+      {!photoMode && slots.length === 0 ? <View style={styles.empty}><Text style={styles.helper}>{server && error ? '동물 목록을 다시 확인해 주세요' : '동물 관리에서 함께할 친구를 골라주세요'}</Text></View> : null}
     </View>
     </GardenPhotoFrame>
     {previewOnly ? <>

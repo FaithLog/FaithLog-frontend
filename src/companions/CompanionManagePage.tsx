@@ -1,4 +1,3 @@
-import {LegendaryCatMotionPreview} from '../characters/LegendaryCatMotionPreview';
 import {FarmHudIcon} from './FarmHudAssets';
 import {AppModal} from '../components/AppModal';
 import {GardenBackground} from './GardenBackground';
@@ -36,7 +35,7 @@ function CompanionCardName({name, compact = false}: {name: string; compact?: boo
 export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetails?: () => void}) {
   const {state, dispatch, nextTransactionId,server,error,serverSnapshot,perform,instancesByDesign,saleAvailability,shardBalance,loadShards,exchangeShard,busy,careError} = useCompanions();
   const [page, setPage] = useState(0);
-  const [section, setSection] = useState<'friends' | 'backgrounds' | 'legendary-cat'>('friends');
+  const [section, setSection] = useState<'friends' | 'backgrounds'>('friends');
   const [filter, setFilter] = useState<'owned' | 'duplicates' | 'all' | 'unequipped'>('owned');
   const [query, setQuery] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -129,8 +128,8 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   const pageCount = Math.max(1, Math.ceil(entries.length / 12));
   const visiblePage = Math.min(page, pageCount - 1);
   return <View style={s.page}>
-    <View style={s.row}>{([['friends', '친구'], ['backgrounds', '배경'], ['legendary-cat', '전설 고양이']] as const).map(([key,label]) => <Button key={key} size="compact" accessibilityLabel={`${label} 관리 보기`} variant={section === key ? 'primary' : 'ghost'} onPress={() => {setSection(key); setSelected(null); setConfirming(false);}}>{label}</Button>)}</View>
-    {section === 'legendary-cat' ? <LegendaryCatMotionPreview /> : section === 'backgrounds' ? <View style={s.section}>
+    <View style={s.row}>{([['friends', '친구'], ['backgrounds', '배경']] as const).map(([key,label]) => <Button key={key} size="compact" accessibilityLabel={`${label} 관리 보기`} variant={section === key ? 'primary' : 'ghost'} onPress={() => {setSection(key); setSelected(null); setConfirming(false);}}>{label}</Button>)}</View>
+    {section === 'backgrounds' ? <View style={s.section}>
       <Text style={s.caption}>{server ? '홈의 캐릭터 공간에 적용돼요. 보유한 배경만 선택할 수 있어요.' : '홈의 캐릭터 공간에만 적용돼요. 지금은 모든 배경을 체험할 수 있어요.'}</Text>
       <View style={s.grid}>{GARDEN_BACKGROUNDS.map(background => <Pressable key={background.id}
         disabled={server && (Boolean(error) || background.id!=='default' && !serverSnapshot?.backgrounds.includes(background.id))} accessibilityRole="button" accessibilityLabel={`${background.name} 배경 적용`} accessibilityState={{selected: state.backgroundId === background.id}}

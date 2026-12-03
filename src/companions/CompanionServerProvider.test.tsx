@@ -36,7 +36,7 @@ beforeEach(()=>vi.useFakeTimers());
 afterEach(async()=>{if(tree)await act(async()=>tree!.unmount());tree=undefined;vi.useRealTimers();vi.restoreAllMocks();});
 describe('server companion state ownership',()=>{
  it('uses wallet balance without adding campus reward totals or demo inventory',async()=>{await mount(apiFor(snapshot(7)));expect(current.state.points).toBe(7);expect(current.state.inventory).toEqual({'david-lamb:base':2});expect(current.state.equipped).toEqual([]);expect(current.state.backgroundId).toBe('default');});
- it('never credits a failed reward locally and recovers only from a fresh server snapshot',async()=>{const s=snapshot(7);const api=apiFor(s);api.claim=vi.fn(async()=>{throw new Error('offline');});await mount(api);await act(async()=>{expect(await current.perform!({type:'claim',missionId:'prayer',periodKey:'server',status:'ready'})).toBe(false);});expect(current.state.points).toBe(7);expect(current.error).not.toBe('');s.balance=37;await act(async()=>current.refresh());expect(current.state.points).toBe(37);expect(current.error).toBe('');});
+ it('never credits a failed reward locally and recovers only from a fresh server snapshot',async()=>{const s=snapshot(7);const api=apiFor(s);api.claim=vi.fn(async()=>{throw new Error('offline');});await mount(api);await act(async()=>{expect(await current.perform!({type:'claim',missionId:'prayer',periodKey:'server',status:'ready'})).toBe(false);});expect(current.state.points).toBe(7);expect(current.daily.error).not.toBe('');s.balance=37;await act(async()=>current.refresh());expect(current.state.points).toBe(37);expect(current.daily.error).toBe('');});
  it('applies selections immediately and batches changes after the last tap without reloading', async()=>{
   const s=snapshot(); const api=apiFor(s);
   api.garden=vi.fn(async g=>{s.garden={...g,version:g.version+1};return s.garden;});
@@ -86,6 +86,28 @@ describe('server companion state ownership',()=>{
   await act(async()=>{expect(await current.perform!({type:'claim',missionId:'prayer',periodKey:'server',status:'ready'})).toBe(true);});
   expect(current.state.points).toBe(37);expect(current.state.claimed).toContain('2026-11-12:prayer');
   expect(api.load).toHaveBeenCalledTimes(1);expect(current.state.inventory).toEqual(s.inventory);
+ });
+ it('claims a ready mission even when the companion snapshot fails', async () => {
+  const s = snapshot(7);
+  const api = apiFor(s);
+  api.load = vi.fn(async (onCollection, onBalance, onMissions) => {
+   onCollection?.(s);
+   onBalance?.(s.balance);
+   onMissions?.({attendance: s.attendance});
+   throw new Error('catalog unavailable');
+  });
+  api.claim = vi.fn(async () => ({
+   balance: 17, attendance: {...s.attendance, claimed: true, balance: 17},
+  }));
+  await mount(api);
+  expect(current.serverSnapshot).toBeNull();
+  expect(current.missionProgress?.attendance?.claimed).toBe(false);
+  await act(async () => {
+   expect(await current.perform!({type:'claim', missionId:'attendance', periodKey:'server', status:'ready'})).toBe(true);
+  });
+  expect(current.missionProgress?.attendance?.claimed).toBe(true);
+  expect(current.state.points).toBe(17);
+  expect(current.state.inventory).toEqual(s.inventory);
  });
  it('preserves pending garden edits and rejects repeated mission taps during a claim',async()=>{
   const s=snapshot(7);const api=apiFor(s);let release!:()=>void;
