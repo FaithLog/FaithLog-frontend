@@ -236,7 +236,7 @@ export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorati
       setBounds(next);
     }} style={styles.space} testID="companion-garden-space">
       <GardenBackground id={state.backgroundId} />
-      {gardenRewards?.backgroundId && <GardenRewardBackground id={gardenRewards.backgroundId} />}
+      {!previewOnly && gardenRewards?.backgroundId && <GardenRewardBackground id={gardenRewards.backgroundId} />}
       <GardenDecorationLayer layout={decorationPreview ?? decorations.layout} {...(facilityControl ? {facilityControl} : {})} {...(facilityInUse ? {activeFacility: {slot: facility.slot, cue: <FarmHudIcon name={facility.icon} size={20} />}} : {})} />
       {slots.map(slot => {
         const id=slot.designId;
