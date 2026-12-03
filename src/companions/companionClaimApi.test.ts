@@ -63,3 +63,24 @@ it('reports the collection and wallet balance even when another snapshot request
  expect(onBalance).toHaveBeenCalledWith(1150);
  expect(onMissions).toHaveBeenCalledWith({daily});
 });
+
+
+it('loads attendance and allows its claim while a previous draw cannot be recovered', async () => {
+ const saved = JSON.stringify({key: 'saved-draw', kind: 'draws', body: {poolVersion: 'standard-v2', count: 1}});
+ const storage: PendingStorage = {get: async () => saved, set: vi.fn(), clear: vi.fn()};
+ const attendance = {date: '2026-11-12', points: 50, claimed: false, balance: 1000};
+ request.mockImplementation(async (path, options) => {
+  if (path.endsWith('/attendance')) return options.responseParser(options.method === 'POST'
+   ? {...attendance, balance: 1050, claimed: true} : attendance);
+  if (path.endsWith('/wallet')) return options.responseParser({balance: 1000});
+  throw new Error('draw recovery unavailable');
+ });
+ const client = createCompanionServerApi(7, async () => 'test-only', storage);
+ const onMissions = vi.fn();
+ const onBalance = vi.fn();
+ await expect(client.load(undefined, onBalance, onMissions)).rejects.toThrow('draw recovery unavailable');
+ expect(onMissions).toHaveBeenCalledWith({attendance});
+ expect(onBalance).toHaveBeenCalledWith(1000);
+ await expect(client.claim('attendance')).resolves.toMatchObject({balance: 1050, attendance: {claimed: true}});
+ expect(storage.clear).not.toHaveBeenCalled();
+});
