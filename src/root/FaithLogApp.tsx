@@ -2024,7 +2024,7 @@ function AuthenticatedShellContent({
   const [userHomeView, setUserHomeView] = useState<'dashboard' | 'monthlyCalendar' | 'shepherdAttendance' | 'companions' | 'bibleQuiz'>('dashboard');
   const quizApi = useMemo(() => createBibleQuizApi(() => resolveCurrentAccessToken(() => undefined)), []);
   const quizStorage = useMemo(() => quizProgressStorage(state.user.id), [state.user.id]);
-  const {refresh: refreshCompanions} = useCompanions();
+  const {refresh: refreshCompanions, refreshDaily: refreshMissions} = useCompanions();
   const onMissionProgressChanged = useCallback(() => {void refreshCompanions();}, [refreshCompanions]);
   const quizOrigin = useRef<'dashboard' | 'companions'>('dashboard');
   useEffect(() => {
@@ -2775,7 +2775,7 @@ function AuthenticatedShellContent({
             initialSelectedDate={devotionInitialDate}
             onOpenAdminMode={openAdminMode}
             onOpenNotifications={openNotificationSettings}
-            onWeeklySaved={onMissionProgressChanged}
+            onWeeklySaved={refreshMissions}
             setAuthState={setAuthState}
             state={state}
           />

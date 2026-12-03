@@ -5,7 +5,7 @@ import {FaithLogApiError} from '../api/apiError';
 import {createDailyMissionApi} from './dailyMissionApi';
 import {isDailyMission} from './dailyMissionContract';
 import {isGardenBackgroundId} from './gardenBackgrounds';
-import {array,date,designId,integer,object,parseGarden,parseOperation,parsePeriods,parseAttendance,parseCompanionInstance,PERIOD_MISSION_IDS,rarity,string,type CompanionCareGift,type CompanionSaleAvailability,type CompanionServerApi,type Garden,type GardenShopSnapshot,type PendingOperation,type PendingStorage,type ServerSnapshot} from './companionServerContract';
+import {array,date,designId,integer,object,parseGarden,parseOperation,parsePeriods,parseAttendance,parseCompanionInstance,PERIOD_MISSION_IDS,rarity,string,type CompanionCareGift,type CompanionSaleAvailability,type CompanionServerApi,type Garden,type GardenShopSnapshot,type MissionProgress,type PendingOperation,type PendingStorage,type ServerSnapshot} from './companionServerContract';
 
 const CATALOG_CACHE_MS = 60_000;
 
@@ -108,6 +108,13 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
   }
   throw new Error('보유 목록이 너무 커요.');
  }
+ const missionRequests = (onProgress?: (progress: MissionProgress) => void) => [
+  daily.load().then(daily => {onProgress?.({daily}); return daily;}),
+  request('/api/v1/points/me/attendance',parseAttendance)
+   .then(attendance => {onProgress?.({attendance}); return attendance;}),
+  request(`/api/v1/campuses/${encodeURIComponent(campusId)}/missions/me?includePrayerTopic=true`,parsePeriods)
+   .then(periods => {onProgress?.({periods}); return periods;}),
+ ] as const;
  const friendsPath = `/api/v1/campuses/${encodeURIComponent(campusId)}/friend-gardens`;
  const parseVisibility = (value: unknown) => {
   const {visible} = object(value);
@@ -191,6 +198,11 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
     `/api/v1/companions/me/garden/decorations/${encodeURIComponent(id)}/purchase`,
     parseGardenShop, 'POST', {expectedPrice},
   ),
+  async loadMissions(onProgress) {
+   const results = await Promise.allSettled(missionRequests(onProgress));
+   const failure = results.find(result => result.status === 'rejected');
+   if (failure?.status === 'rejected') throw failure.reason;
+  },
   async load(onCollection, onBalance, onMissions){
    if (mutation) throw new Error('거래 처리 중이에요.');
    const recovery = await Promise.allSettled([(async () => {
@@ -210,11 +222,7 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
      return collection;
     });
    const snapshotRequests=Promise.allSettled([
-    daily.load().then(daily => {onMissions?.({daily}); return daily;}),
-    request('/api/v1/points/me/attendance',parseAttendance)
-     .then(attendance => {onMissions?.({attendance}); return attendance;}),
-    request(`/api/v1/campuses/${encodeURIComponent(campusId)}/missions/me?includePrayerTopic=true`,parsePeriods)
-     .then(periods => {onMissions?.({periods}); return periods;}),
+    ...missionRequests(onMissions),
     request('/api/v1/companions/me/backgrounds',v=>array(v).flatMap(x=>{const r=object(x);if(typeof r.owned!=='boolean'||typeof r.backgroundId!=='string'||!isGardenBackgroundId(r.backgroundId))throw new Error('Invalid background');return r.owned?[r.backgroundId]:[];})),
     request('/api/v1/companions/draw-pools',v=>array(v).map(x=>{const r=object(x);const entries=array(r.entries).map(e=>{const p=object(e);return{designId:designId(p.designId),weight:integer(p.weight,1)};});const totalWeight=integer(r.totalWeight,1);if(entries.reduce((s,e)=>s+e.weight,0)!==totalWeight)throw new Error('Invalid weights');return{poolVersion:string(r.poolVersion),unitCost:integer(r.unitCost,1),totalWeight,entries};})),
     request('/api/v1/companions/sale-prices',v=>{const result={LEGENDARY:50,MIRACLE:1000000} as ServerSnapshot['prices'];for(const x of array(v)){const r=object(x);result[rarity(r.rarity)]=integer(r.unitPrice,1);}if(Object.keys(result).length!==7)throw new Error('Invalid prices');return result;}),
