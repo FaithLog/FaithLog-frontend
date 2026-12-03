@@ -192,7 +192,17 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
     parseGardenShop, 'POST', {expectedPrice},
   ),
   async load(onCollection, onBalance, onMissions){
-   if(mutation)throw new Error('거래 처리 중이에요.');const old=await pending();if(old){mutation=true;try{await execute(old);}finally{mutation=false;}}
+   if (mutation) throw new Error('거래 처리 중이에요.');
+   const recovery = await Promise.allSettled([(async () => {
+    mutation = true;
+    try {
+     const old = await pending();
+     if (old) await execute(old);
+    } finally {
+     mutation = false;
+    }
+   })()]);
+
    const collectionRequest = Promise.all([request('/api/v1/companions/me/garden', parseGarden), loadInventory()])
     .then(([garden, inventory]) => {
      const collection = {garden, inventory};
@@ -220,6 +230,8 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
    const [collectionResult, snapshotResult, walletResult] = await Promise.allSettled([
     collectionRequest, snapshotRequests, walletRequest,
    ]);
+   const [recoveryResult] = recovery;
+   if (recoveryResult.status === 'rejected') throw recoveryResult.reason;
    if (collectionResult.status === 'rejected') throw collectionResult.reason;
    if (snapshotResult.status === 'rejected') throw snapshotResult.reason;
    if (walletResult.status === 'rejected') throw walletResult.reason;

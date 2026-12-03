@@ -247,7 +247,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   current.current = next;
   setState(next);
  }, []);
- const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);setMissionError('');missionSource.current={};setMissionProgress({});try{const [loaded]=await Promise.all([api.load(updateCollection,updateBalance,updateMissions),api.recordGardenVisit?.().catch(()=>undefined)]);apply(loaded);await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCollection,updateMissions]);
+ const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);setMissionError('');missionSource.current={};setMissionProgress({});try{const loaded=await api.load(updateCollection,updateBalance,updateMissions);apply(loaded);await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCollection,updateMissions]);
  const flushGarden = useCallback(async function saveGarden(): Promise<void> {
   if (gardenTimer.current) clearTimeout(gardenTimer.current);
   gardenTimer.current = null;
