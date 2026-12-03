@@ -71,6 +71,7 @@ import type {
   PrayerWeekSummary,
   UserRole,
 } from '../api/types';
+import {NewFriendsAnnouncement} from '../companions/NewFriendsAnnouncement';
 import {CompanionProvider, isCompanionPreviewEnabled, useCompanions} from '../companions/CompanionProvider';
 import {CompanionGarden} from '../companions/CompanionGarden';
 import {CompanionPages} from '../companions/CompanionPages';
@@ -3374,6 +3375,7 @@ function UserHomeDashboard({
         </Text>
       </View>
 
+      {campusReady && isCompanionPreviewEnabled() ? <NewFriendsAnnouncement /> : null}
       {isCompanionPreviewEnabled() ? <CompanionGarden mode="home" onOpen={onOpenCompanions} onOpenQuiz={onOpenQuiz}
         decorationScope={`faithlog.garden.decorations.${state.user.id}.${campusId}`} /> :
         <Button variant="secondary" accessibilityLabel="오늘의 성경 퀴즈 풀기" onPress={onOpenQuiz}>퀴즈 풀기</Button>}
