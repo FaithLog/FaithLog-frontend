@@ -214,6 +214,11 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const [missionProgress, setMissionProgress] = useState<MissionProgress>({});
  const missionSource = useRef<MissionProgress>({});
  const [missionError, setMissionError] = useState('');
+ const [missionLoading, setMissionLoading] = useState(false);
+ const [missionClaiming, setMissionClaiming] = useState(false);
+ const missionClaimLock = useRef(false);
+ const missionReadGeneration = useRef(0);
+ const missionBalanceVersion = useRef(0);
  const updateMissions = useCallback((update: MissionProgress) => {
   if (!alive.current) return;
   const value = {...missionSource.current, ...update};
@@ -238,16 +243,33 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const apply=useCallback((value:ServerSnapshot)=>{
   if(!alive.current)return;
   source.current=value;setSnapshot(value);
-  updateMissions({daily: value.daily, attendance: value.attendance, periods: value.periods});
+  if (!api.loadMissions) updateMissions({daily: value.daily, attendance: value.attendance, periods: value.periods});
   updateCollection(value, value.balance);
- },[updateCollection,updateMissions]);
+ },[api,updateCollection,updateMissions]);
  const updateBalance = useCallback((points: number) => {
   if (!alive.current) return;
   const next = {...current.current, points};
   current.current = next;
   setState(next);
  }, []);
- const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);setMissionError('');missionSource.current={};setMissionProgress({});try{const [loaded]=await Promise.all([api.load(updateCollection,updateBalance,updateMissions),api.recordGardenVisit?.().catch(()=>undefined)]);apply(loaded);await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCollection,updateMissions]);
+ const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);if(!api.loadMissions)setMissionError('');const balanceVersion=missionBalanceVersion.current;try{const loaded=await api.load(updateCollection,points=>{if(balanceVersion===missionBalanceVersion.current)updateBalance(points);},api.loadMissions ? undefined : updateMissions);apply(balanceVersion===missionBalanceVersion.current?loaded:{...loaded,balance:current.current.points});await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCollection,updateMissions]);
+ const refreshDaily = useCallback(async () => {
+  if (!api.loadMissions) {setMissionError(''); await refresh(); return;}
+  if (missionClaimLock.current) return;
+  const generation = ++missionReadGeneration.current;
+  const isCurrent = () => alive.current && generation === missionReadGeneration.current;
+  setMissionLoading(true);
+  setMissionError('');
+  missionSource.current = {};
+  setMissionProgress({});
+  try {
+   await api.loadMissions(progress => {if (isCurrent()) updateMissions(progress);});
+  } catch {
+   if (isCurrent()) setMissionError('일부 미션을 불러오지 못했어요. 다시 확인해주세요.');
+  } finally {
+   if (isCurrent()) setMissionLoading(false);
+  }
+ }, [api, refresh, updateMissions]);
  const flushGarden = useCallback(async function saveGarden(): Promise<void> {
   if (gardenTimer.current) clearTimeout(gardenTimer.current);
   gardenTimer.current = null;
@@ -351,9 +373,11 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   if (action.type === 'move') return false;
   try{
    if (action.type === 'claim') {
-    if (lock.current) return false;
-    lock.current = true;
-    setBusy(true);
+    if (missionClaimLock.current || (!api.loadMissions && lock.current)) return false;
+    missionClaimLock.current = true;
+    missionReadGeneration.current++;
+    setMissionLoading(false);
+    setMissionClaiming(true);
     setMissionError('');
     try {
      const result = await api.claim(action.missionId);
@@ -363,6 +387,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
       if (alive.current) setSnapshot(source.current);
      }
      updateMissions(progress);
+     missionBalanceVersion.current++;
      updateBalance(balance);
      if (action.missionId in PERIOD_MISSION_IDS) void refreshGardenRewards();
      return true;
@@ -370,8 +395,8 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
      if (alive.current) setMissionError('보상 수령 결과를 확인하지 못했어요. 미션을 새로고침해주세요.');
      return false;
     } finally {
-     lock.current = false;
-     if (alive.current) setBusy(false);
+     missionClaimLock.current = false;
+     if (alive.current) setMissionClaiming(false);
     }
    }
    return await operate(async()=>{
@@ -561,8 +586,8 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   }
  }, [api, apply]);
 
- const daily:DailyState={snapshot:missionProgress.daily??null,error:missionError,loading:busy,claiming:busy};
- return <CompanionContext.Provider value={{...(api.gardenRewards ? {gardenRewards,refreshGardenRewards,selectRewardBackground,renameCompanion} : {}),...(api.careReminder ? {careReminder: api.careReminder} : {}),...(api.expedition ? {expedition: api.expedition} : {}),...(api.friendGardens ? {friendGardens: api.friendGardens} : {}),...(api.loadGardenShop && api.purchaseGardenDecoration ? {loadGardenShop: api.loadGardenShop, purchaseGardenDecoration} : {}),...(api.careGifts&&api.claimCareGift?{careGifts:api.careGifts,claimCareGift}:{}),gardenSaving,wakeInstance,shardBalance,loadShards,exchangeShard,boostWithShards,baseAppearance,...(appearanceReady ? {toggleAppearance} : {}),instances,farmAnimation,careError,careInstance,evolveInstance,...(api.instancesByDesign?{instancesByDesign}:{}),...(api.saleAvailability?{saleAvailability:api.saleAvailability}:{}),state,dispatch:action=>{void perform(action);},nextTransactionId:kind=>`${kind}-${Date.now()}`,daily,refreshDaily:refresh,claimDaily,server:true,busy,error,serverSnapshot:snapshot,missionProgress,refresh,executeDraw,perform}}>{children}</CompanionContext.Provider>;
+ const daily:DailyState={snapshot:missionProgress.daily??null,error:missionError,loading:api.loadMissions ? missionLoading : busy,claiming:missionClaiming};
+ return <CompanionContext.Provider value={{...(api.gardenRewards ? {gardenRewards,refreshGardenRewards,selectRewardBackground,renameCompanion} : {}),...(api.careReminder ? {careReminder: api.careReminder} : {}),...(api.expedition ? {expedition: api.expedition} : {}),...(api.friendGardens ? {friendGardens: api.friendGardens} : {}),...(api.loadGardenShop && api.purchaseGardenDecoration ? {loadGardenShop: api.loadGardenShop, purchaseGardenDecoration} : {}),...(api.careGifts&&api.claimCareGift?{careGifts:api.careGifts,claimCareGift}:{}),gardenSaving,wakeInstance,shardBalance,loadShards,exchangeShard,boostWithShards,baseAppearance,...(appearanceReady ? {toggleAppearance} : {}),instances,farmAnimation,careError,careInstance,evolveInstance,...(api.instancesByDesign?{instancesByDesign}:{}),...(api.saleAvailability?{saleAvailability:api.saleAvailability}:{}),state,dispatch:action=>{void perform(action);},nextTransactionId:kind=>`${kind}-${Date.now()}`,daily,refreshDaily,claimDaily,server:true,busy,error,serverSnapshot:snapshot,missionProgress,refresh,executeDraw,perform}}>{children}</CompanionContext.Provider>;
 }
 export function useCompanions() {
   const value = useContext(CompanionContext);

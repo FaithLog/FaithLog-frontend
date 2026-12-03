@@ -8,7 +8,8 @@ import {useCompanions} from './CompanionProvider';
 import {companionStyles as s} from './companionStyles';
 
 export function CompanionMissionsPage({onActivity, onQuiz}: {onQuiz?: () => void; onActivity: (route: 'calendar' | 'devotion' | 'polls' | 'prayers', recordDate?: string) => void}) {
- const {state,dispatch,daily,refreshDaily,claimDaily,server,busy,missionProgress,perform}=useCompanions();
+ const {state,dispatch,daily,refreshDaily,claimDaily,server,missionProgress,perform}=useCompanions();
+ const busy = daily.loading || daily.claiming;
  const [period,setPeriod]=useState<MissionPeriod>('daily');const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{const refresh=()=>{setNow(new Date());void refreshDaily();};let timer:ReturnType<typeof setInterval>|undefined;
   const stop=()=>{if(timer!==undefined)clearInterval(timer);timer=undefined;};const start=()=>{stop();refresh();timer=setInterval(refresh,60_000);};
