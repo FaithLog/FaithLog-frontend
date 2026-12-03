@@ -40,3 +40,26 @@ describe('reward responses without unrelated reloads',()=>{
   await expect(api().claim('prayer')).rejects.toThrow('offline');
  });
 });
+
+it('reports the collection and wallet balance even when another snapshot request fails', async () => {
+ const garden = {version: 1, backgroundId: null, placements: [
+  {slot: 1, designId: 'david-lamb:base', x: 0.4, y: 0.5},
+ ]};
+ request.mockImplementation(async (path, options) => {
+  if (path.endsWith('/garden')) return options.responseParser(garden);
+  if (path.includes('/inventory?')) {
+   return options.responseParser({items: [{designId: 'david-lamb:base', quantity: 1}], total: 1});
+  }
+  if (path.endsWith('/wallet')) return options.responseParser({balance: 1150});
+  if (path.endsWith('/daily-missions')) return options.responseParser(daily);
+  throw new Error('unavailable auxiliary request');
+ });
+ const onCollection = vi.fn();
+ const onBalance = vi.fn();
+ const onMissions = vi.fn();
+
+ await expect(api().load(onCollection, onBalance, onMissions)).rejects.toThrow('unavailable auxiliary request');
+ expect(onCollection).toHaveBeenCalledWith({garden, inventory: {'david-lamb:base': 1}});
+ expect(onBalance).toHaveBeenCalledWith(1150);
+ expect(onMissions).toHaveBeenCalledWith({daily});
+});

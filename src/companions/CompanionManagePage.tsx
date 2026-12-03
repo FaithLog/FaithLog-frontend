@@ -1,4 +1,3 @@
-import {LegendaryCatMotionPreview} from '../characters/LegendaryCatMotionPreview';
 import {FarmHudIcon} from './FarmHudAssets';
 import {AppModal} from '../components/AppModal';
 import {GardenBackground} from './GardenBackground';
@@ -9,7 +8,7 @@ import {BibleFriendDesignSprite} from '../characters/BibleFriendDesignSprite';
 import {BibleFriendFarmSprite} from '../characters/BibleFriendFarmSprite';
 import type {CompanionInstance,CompanionSaleAvailability} from './companionServerContract';
 import {FaithLogApiError} from '../api/apiError';
-import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, isWinterCompanion, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
+import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, isWinterCompanion, LEGENDARY_CAT_ID, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
 import {Button, FaithLogHeaderIconButton, Chip, DangerConfirmSheet, TextField} from '../components/ui';
 import {companionGardenSlots, DEMO_SELL_PRICES, getSellQuote, MAX_GARDEN_FRIENDS, RARITY_LABELS} from './companionModel';
 import {useCompanions} from './CompanionProvider';
@@ -36,7 +35,7 @@ function CompanionCardName({name, compact = false}: {name: string; compact?: boo
 export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetails?: () => void}) {
   const {state, dispatch, nextTransactionId,server,error,serverSnapshot,perform,instancesByDesign,saleAvailability,shardBalance,loadShards,exchangeShard,busy,careError} = useCompanions();
   const [page, setPage] = useState(0);
-  const [section, setSection] = useState<'friends' | 'backgrounds' | 'legendary-cat'>('friends');
+  const [section, setSection] = useState<'friends' | 'backgrounds'>('friends');
   const [filter, setFilter] = useState<'owned' | 'duplicates' | 'all' | 'unequipped'>('owned');
   const [query, setQuery] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -109,15 +108,21 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   const shardAward=design?{COMMON:1,UNCOMMON:2,RARE:4,EPIC:8,UNIQUE:16,LEGENDARY:16,MIRACLE:0}[design.rarity]:0;
   const quote=quoteCandidate&&quantity<=maxSellable&&!saleLoading&&!saleError?quoteCandidate:null;
   const canSelectIndividual=Boolean(server&&instancesByDesign&&!instanceUnsupported);
-  const ownedCount = Object.values(state.inventory).filter(n => n && n > 0).length;
+  const catalogEntries = useMemo(() => BIBLE_FRIEND_DESIGN_CATALOG.filter(d =>
+    d.id !== LEGENDARY_CAT_ID && (!server || isWinterCompanion(d.id) ||
+      serverSnapshot?.catalog.includes(d.id) || (state.inventory[d.id] ?? 0) > 0),
+  ), [server, serverSnapshot?.catalog, state.inventory]);
+  const ownedCount = catalogEntries.filter(d => (state.inventory[d.id] ?? 0) > 0).length;
   const duplicateCount = Object.values(state.inventory).reduce<number>((sum, n) => sum + Math.max(0, (n ?? 0) - 1), 0);
+  const filteredCollection = useMemo(() => filter === 'all' ? catalogEntries : BIBLE_FRIEND_DESIGN_CATALOG.filter(d =>
+    (state.inventory[d.id] ?? 0) >= (filter === 'duplicates' ? 2 : 1) &&
+    (filter !== 'unequipped' || !state.equipped.includes(d.id)),
+  ), [catalogEntries, filter, state.inventory, state.equipped]);
   const entries = useMemo(() => {
     const search = query.trim().toLocaleLowerCase();
-    const items = BIBLE_FRIEND_DESIGN_CATALOG.filter(d => {
-      if(server && !serverSnapshot?.catalog.includes(d.id) && !(state.inventory[d.id]??0))return false;
+    const items = filteredCollection.filter(d => {
       const species = BIBLE_FRIEND_DESIGN_SPECIES.find(item => item.id === d.friendId)?.name ?? '';
-      return (filter === 'all' || ((state.inventory[d.id] ?? 0) >= (filter === 'duplicates' ? 2 : 1) && (filter !== 'unequipped' || !state.equipped.includes(d.id))))
-        && (rarity === 'all' || rarity === d.rarity)
+      return (rarity === 'all' || rarity === d.rarity)
         && (!search || `${d.name} ${species} ${RARITY_LABELS[d.rarity]}`.toLocaleLowerCase().includes(search));
     });
     if (sort === 'rarity') items.sort((a,b) => BIBLE_FRIEND_RARITIES.indexOf(b.rarity) - BIBLE_FRIEND_RARITIES.indexOf(a.rarity));
@@ -125,12 +130,12 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
     // Stable grouping keeps deployed friends first within the chosen sort.
     items.sort((a,b) => Number(state.equipped.includes(b.id)) - Number(state.equipped.includes(a.id)));
     return items;
-  }, [filter, state.inventory, state.equipped, query, rarity, sort,server,serverSnapshot]);
+  }, [filteredCollection, state.inventory, state.equipped, query, rarity, sort]);
   const pageCount = Math.max(1, Math.ceil(entries.length / 12));
   const visiblePage = Math.min(page, pageCount - 1);
   return <View style={s.page}>
-    <View style={s.row}>{([['friends', '친구'], ['backgrounds', '배경'], ['legendary-cat', '전설 고양이']] as const).map(([key,label]) => <Button key={key} size="compact" accessibilityLabel={`${label} 관리 보기`} variant={section === key ? 'primary' : 'ghost'} onPress={() => {setSection(key); setSelected(null); setConfirming(false);}}>{label}</Button>)}</View>
-    {section === 'legendary-cat' ? <LegendaryCatMotionPreview /> : section === 'backgrounds' ? <View style={s.section}>
+    <View style={s.row}>{([['friends', '친구'], ['backgrounds', '배경']] as const).map(([key,label]) => <Button key={key} size="compact" accessibilityLabel={`${label} 관리 보기`} variant={section === key ? 'primary' : 'ghost'} onPress={() => {setSection(key); setSelected(null); setConfirming(false);}}>{label}</Button>)}</View>
+    {section === 'backgrounds' ? <View style={s.section}>
       <Text style={s.caption}>{server ? '홈의 캐릭터 공간에 적용돼요. 보유한 배경만 선택할 수 있어요.' : '홈의 캐릭터 공간에만 적용돼요. 지금은 모든 배경을 체험할 수 있어요.'}</Text>
       <View style={s.grid}>{GARDEN_BACKGROUNDS.map(background => <Pressable key={background.id}
         disabled={server && (Boolean(error) || background.id!=='default' && !serverSnapshot?.backgrounds.includes(background.id))} accessibilityRole="button" accessibilityLabel={`${background.name} 배경 적용`} accessibilityState={{selected: state.backgroundId === background.id}}
@@ -163,8 +168,8 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
         </View>;
       })}{Array.from({length:Math.max(0,MAX_GARDEN_FRIENDS-state.equipped.length)},(_,i)=><View key={`empty-${i}`} style={[s.rosterTile,s.emptySlot]}><Text style={s.title}>＋</Text><Text style={s.caption}>빈자리</Text></View>)}</ScrollView>
       <Text style={s.caption}>{state.equipped.length >= MAX_GARDEN_FRIENDS ? '다른 친구의 교체하기를 누르면 교체할 친구를 고를 수 있어요.' : `아래 목록에서 ${MAX_GARDEN_FRIENDS-state.equipped.length}마리 더 배치할 수 있어요.`}</Text>
-      <View style={s.between}><Text style={s.eyebrow}>수집 {ownedCount}/{BIBLE_FRIEND_DESIGN_CATALOG.length}</Text><Text style={s.caption}>중복 {duplicateCount}마리</Text></View>
-      <View style={s.progressTrack}><View style={[s.progressFill, {width:`${ownedCount / BIBLE_FRIEND_DESIGN_CATALOG.length * 100}%`}]} /></View>
+      <View style={s.between}><Text style={s.eyebrow}>수집 {ownedCount}/{catalogEntries.length}</Text><Text style={s.caption}>중복 {duplicateCount}마리</Text></View>
+      <View style={s.progressTrack}><View style={[s.progressFill, {width:`${ownedCount / Math.max(1, catalogEntries.length) * 100}%`}]} /></View>
     </View>
     {design ? <View style={s.card}>
       <View style={s.between}><Text style={s.name}>친구 상세</Text><Button size="compact" accessibilityLabel="선택한 동물 상세 닫기" variant="ghost" onPress={() => setSelected(null)}>닫기</Button></View>
@@ -236,7 +241,7 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
       <View style={s.filterPanel}>
         <Text style={s.name}>희귀도</Text>
         <View style={s.row}>{(['all', ...BIBLE_FRIEND_RARITIES] as const).map(value => {
-          const total = BIBLE_FRIEND_DESIGN_CATALOG.filter(d => (value === 'all' || d.rarity === value) && (filter === 'all' || ((state.inventory[d.id] ?? 0) >= (filter === 'duplicates' ? 2 : 1) && (filter !== 'unequipped' || !state.equipped.includes(d.id))))).length;
+          const total = filteredCollection.filter(d => value === 'all' || d.rarity === value).length;
           return <Button key={value} size="compact" variant={value === rarity ? 'primary' : 'secondary'} accessibilityLabel={`${value === 'all' ? '전체 등급' : RARITY_LABELS[value]} 필터`} onPress={() => {setRarity(value);setPage(0);}}>{value === 'all' ? '전체' : RARITY_LABELS[value]} {total}</Button>;
         })}</View>
         <Text style={s.caption}>정렬 · 배치 중인 친구가 먼저 표시돼요</Text>

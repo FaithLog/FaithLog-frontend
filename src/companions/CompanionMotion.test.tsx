@@ -150,6 +150,7 @@ describe('companion motion lifecycle', () => {
     expect(buttons[1]!.props.accessibilityHint).toBe('정답당 50에서 200포인트 획득');
     const home = JSON.stringify(tree!.toJSON());
     expect(home).not.toContain('퀴즈 정답당');
+    expect(tree!.root.findAllByType('Text' as React.ElementType).map(node => node.children.join(''))).not.toContain('+50~200P');
     expect(home).toContain('1,200');
     expect(home).not.toContain('보유 포인트');
     await act(async () => buttons[1]!.props.onPress());
@@ -688,7 +689,7 @@ it('shows a confirmation after saving a garden decoration and clears it when edi
   expect(hasConfirmation()).toBe(false);
 });
 
-it('opens the placement editor from an earned decoration and waits for an explicit save', async () => {
+it('keeps earned decorations editable after removing the garden rewards shelf', async () => {
   await import('expo-secure-store');
   const api: CompanionServerApi = {
     load: vi.fn(async () => snapshot()), garden: vi.fn(), claim: vi.fn(), draw: vi.fn(), sell: vi.fn(),
@@ -705,11 +706,13 @@ it('opens the placement editor from an earned decoration and waits for an explic
   </CompanionProvider>);});
   const button = (label: string) => tree!.root.findAllByType('Button' as React.ElementType)
     .find(node => node.props.accessibilityLabel === label);
-  expect(button('작은 하프 배치하기')).toBeDefined();
-  expect(button('나무 방주 배치하기')).toBeUndefined();
-  await act(async () => {button('작은 하프 배치하기')!.props.onPress();});
+  expect(button('정원 보상 새로고침')).toBeUndefined();
+  await act(async () => {button('정원 꾸미기')!.props.onPress();});
+  expect(button('왼쪽에 나무 방주 배치')).toBeUndefined();
+  await act(async () => {button('왼쪽에 작은 하프 배치')!.props.onPress();});
   expect(button('장식 왼쪽 위치 선택, 작은 하프')).toBeDefined();
   expect(button('정원 장식 저장')?.props.disabled).toBe(false);
   await act(async () => {button('정원 장식 저장')!.props.onPress();});
-  expect(button('작은 하프 배치하기')).toBeDefined();
+  await act(async () => {button('정원 꾸미기')!.props.onPress();});
+  expect(button('장식 왼쪽 위치 선택, 작은 하프')).toBeDefined();
 });
