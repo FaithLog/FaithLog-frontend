@@ -6,7 +6,6 @@ import {AppModal} from '../components/AppModal';
 import {colors} from '../theme';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const poster = require('../../assets/companions/new-friends-poster.webp');
 let shownThisLaunch = false;
 
 export function NewFriendsAnnouncement() {
@@ -59,7 +58,7 @@ export function NewFriendsAnnouncement() {
             accessibilityLabel="새 친구들이 왔어요! 금빛 망토 고양이와 겨울 한정 순록, 눈올빼미"
             accessible
             resizeMode="contain"
-            source={poster}
+            source={require('../../assets/companions/new-friends-poster.webp')}
             style={styles.poster}
           />
           <Pressable accessibilityLabel="닫기" accessibilityRole="button" onPress={close} style={styles.close}>
