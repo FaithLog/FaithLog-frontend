@@ -140,9 +140,8 @@ describe('companion motion lifecycle', () => {
   it('keeps home greetings and shows aligned links to management and the quiz', async () => {
     const open = vi.fn();
     const onOpenQuiz = vi.fn();
-    const onDragStateChange = vi.fn();
     await act(async () => {
-      tree = create(<CompanionProvider><CompanionGarden mode="home" onOpen={open} onOpenQuiz={onOpenQuiz} onDragStateChange={onDragStateChange} /></CompanionProvider>);
+      tree = create(<CompanionProvider><CompanionGarden mode="home" onOpen={open} onOpenQuiz={onOpenQuiz} /></CompanionProvider>);
     });
     const buttons = tree!.root.findAllByType('Pressable' as React.ElementType).filter(button =>
       ['동물 관리 페이지 열기', '오늘의 성경 퀴즈 풀기'].includes(button.props.accessibilityLabel));
@@ -158,16 +157,9 @@ describe('companion motion lifecycle', () => {
     expect(onOpenQuiz).toHaveBeenCalledOnce();
     const animal = tree!.root.findAllByType('View' as React.ElementType).find(node =>
       node.props.testID === 'garden-animal-david-lamb:base');
-    const before = animal!.props.style[1].left;
-    const dx = before < 150 ? 20 : -20;
-    await act(async () => animal!.props.onResponderGrant());
-    await act(async () => animal!.props.onResponderMove({}, {dx, dy: 0}));
-    await act(async () => animal!.props.onResponderRelease());
-    expect(animal!.props.style[1].left).toBeCloseTo(before + dx);
-    expect(onDragStateChange.mock.calls).toEqual([[true], [false]]);
-    await advance(150);
+    expect(animal?.props.onResponderGrant).toBeUndefined();
     const greeting = tree!.root.findAllByType('Pressable' as React.ElementType)[0]!;
-    expect(greeting.props.accessibilityActions).toContainEqual({name: 'moveLeft', label: '왼쪽으로 이동'});
+    expect(greeting.props.accessibilityActions).toEqual([]);
     await act(async () => greeting.props.onPress());
     expect(tree!.root.findAllByType('Sprite' as React.ElementType)[0]!.props.motion).toBe('happy');
     await act(async () => buttons[0]!.props.onPress());
