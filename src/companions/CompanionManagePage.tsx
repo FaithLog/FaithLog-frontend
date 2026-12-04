@@ -8,7 +8,7 @@ import {BibleFriendDesignSprite} from '../characters/BibleFriendDesignSprite';
 import {BibleFriendFarmSprite} from '../characters/BibleFriendFarmSprite';
 import type {CompanionInstance,CompanionSaleAvailability} from './companionServerContract';
 import {FaithLogApiError} from '../api/apiError';
-import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, isWinterCompanion, LEGENDARY_CAT_ID, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
+import {BIBLE_FRIEND_DESIGN_CATALOG, BIBLE_FRIEND_DESIGN_SPECIES, isWinterCompanion, BIBLE_FRIEND_RARITIES, type BibleFriendRarity, type BibleFriendDesignId} from '../characters/bibleFriendDesignCatalog';
 import {Button, FaithLogHeaderIconButton, Chip, DangerConfirmSheet, TextField} from '../components/ui';
 import {companionGardenSlots, DEMO_SELL_PRICES, getSellQuote, MAX_GARDEN_FRIENDS, RARITY_LABELS} from './companionModel';
 import {useCompanions} from './CompanionProvider';
@@ -33,7 +33,7 @@ function CompanionCardName({name, compact = false}: {name: string; compact?: boo
 }
 
 export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetails?: () => void}) {
-  const {state, dispatch, nextTransactionId,server,error,serverSnapshot,perform,instancesByDesign,saleAvailability,shardBalance,loadShards,exchangeShard,busy,careError} = useCompanions();
+  const {state, dispatch, nextTransactionId,server,error,serverSnapshot,catalog,perform,instancesByDesign,saleAvailability,shardBalance,loadShards,exchangeShard,busy,careError} = useCompanions();
   const [page, setPage] = useState(0);
   const [section, setSection] = useState<'friends' | 'backgrounds'>('friends');
   const [filter, setFilter] = useState<'owned' | 'duplicates' | 'all' | 'unequipped'>('owned');
@@ -109,9 +109,8 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   const quote=quoteCandidate&&quantity<=maxSellable&&!saleLoading&&!saleError?quoteCandidate:null;
   const canSelectIndividual=Boolean(server&&instancesByDesign&&!instanceUnsupported);
   const catalogEntries = useMemo(() => BIBLE_FRIEND_DESIGN_CATALOG.filter(d =>
-    d.id !== LEGENDARY_CAT_ID && (!server || isWinterCompanion(d.id) ||
-      serverSnapshot?.catalog.includes(d.id) || (state.inventory[d.id] ?? 0) > 0),
-  ), [server, serverSnapshot?.catalog, state.inventory]);
+    !server || catalog?.includes(d.id) || (state.inventory[d.id] ?? 0) > 0,
+  ), [server, catalog, state.inventory]);
   const ownedCount = catalogEntries.filter(d => (state.inventory[d.id] ?? 0) > 0).length;
   const duplicateCount = Object.values(state.inventory).reduce<number>((sum, n) => sum + Math.max(0, (n ?? 0) - 1), 0);
   const filteredCollection = useMemo(() => filter === 'all' ? catalogEntries : BIBLE_FRIEND_DESIGN_CATALOG.filter(d =>
