@@ -19,6 +19,7 @@ export type BibleFriendDesignSpriteProps = {
   size?: number;
   accessibilityLabel?: string;
   silhouette?: boolean;
+  keepFramesMounted?: boolean;
 };
 
 /** Bundled assets only: no fetching or interval per sprite. */
@@ -29,6 +30,7 @@ export function BibleFriendDesignSprite({
   size = 96,
   accessibilityLabel,
   silhouette = false,
+  keepFramesMounted = false,
 }: BibleFriendDesignSpriteProps) {
   const design = BIBLE_FRIEND_DESIGN_CATALOG.find(item => item.id === designId);
   if (!design) return null;
@@ -55,9 +57,8 @@ export function BibleFriendDesignSprite({
     return <JesusMiracleSprite motion={motion} elapsedMs={elapsedMs} size={size} accessibilityLabel={label} />;
   }
 
-  if (design.styleId === 'base' && Platform.OS === 'web') {
-    // Keep every decoded frame mounted: changing Image.source on each tick
-    // causes react-native-web to briefly hide the image while resolving it.
+  if (design.styleId === 'base' && (keepFramesMounted || Platform.OS === 'web')) {
+    // Keep garden frames decoded so a motion change never swaps the visible image source.
     const frames = BIBLE_FRIEND_MOTION_FRAMES[design.friendId];
     return <View accessible accessibilityRole="image" accessibilityLabel={label}
       style={{width: layout.size, height: layout.size}}>
