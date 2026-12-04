@@ -203,7 +203,7 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
    const failure = results.find(result => result.status === 'rejected');
    if (failure?.status === 'rejected') throw failure.reason;
   },
-  async load(onCollection, onBalance, onMissions, onPool){
+  async load(onCollection, onBalance, onMissions, onPool, onCatalog){
    if (mutation) throw new Error('거래 처리 중이에요.');
    const recovery = await Promise.allSettled([(async () => {
     mutation = true;
@@ -235,7 +235,10 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
     }),
     request('/api/v1/companions/sale-prices',v=>{const result={LEGENDARY:50,MIRACLE:1000000} as ServerSnapshot['prices'];for(const x of array(v)){const r=object(x);result[rarity(r.rarity)]=integer(r.unitPrice,1);}if(Object.keys(result).length!==7)throw new Error('Invalid prices');return result;}),
     request('/api/v1/companions/me/draws?page=0',v=>array(v).map(x=>{const r=object(x);return{result:parseOperation(r.result),createdAt:date(r.createdAt)};})),
-    loadCatalog(),
+    loadCatalog().then(catalog => {
+     onCatalog?.(catalog);
+     return catalog;
+    }),
    ]);
    const walletRequest = request('/api/v1/points/me/wallet', v => integer(object(v).balance))
     .then(balance => {
