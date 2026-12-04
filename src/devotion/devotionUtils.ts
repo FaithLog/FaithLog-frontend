@@ -229,5 +229,8 @@ function calculateRuleAmount(rule: PenaltyRule, units: number) {
     return 0;
   }
 
-  return Math.max(0, rule.baseAmount) + units * Math.max(0, rule.amountPerUnit);
+  const amount = Math.max(0, rule.baseAmount) + units * Math.max(0, rule.amountPerUnit);
+  return rule.calculationType === 'LATE_MINUTE' && rule.maxAmount
+    ? Math.min(amount, rule.maxAmount)
+    : amount;
 }

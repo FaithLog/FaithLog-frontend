@@ -704,6 +704,7 @@ function parsePenaltyRuleValue(value: unknown): PenaltyRule {
     requiredCount: requireNonNegativeInteger(record.requiredCount),
     baseAmount: requireNonNegativeInteger(record.baseAmount),
     amountPerUnit: requireNonNegativeInteger(record.amountPerUnit),
+    ...(record.maxAmount === undefined ? {} : {maxAmount: requireNonNegativeInteger(record.maxAmount)}),
     isActive: requireBoolean(record.isActive),
   };
 }

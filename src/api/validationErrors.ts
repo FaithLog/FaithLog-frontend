@@ -3,7 +3,7 @@ import type {ApiError} from './types';
 const LABELS: Readonly<Record<string, string>> = {
   email: '이메일', password: '비밀번호', currentPassword: '현재 비밀번호', newPassword: '새 비밀번호',
   name: '이름', nickname: '별칭', bankName: '은행명', accountNumber: '계좌번호', accountHolder: '예금주',
-  amount: '금액', enteredAmount: '청구 금액', priceAmount: '금액', baseAmount: '기본 금액', amountPerUnit: '단위당 금액',
+  amount: '금액', enteredAmount: '청구 금액', priceAmount: '금액', baseAmount: '기본 금액', maxAmount: '지각 벌금 최대 금액', amountPerUnit: '단위당 금액',
   region: '지역', description: '설명', inviteCode: '초대코드', code: '인증번호', confirmText: '확인 문구',
   title: '제목', body: '내용', content: '내용', memo: '메모', note: '메모', notice: '안내문',
   requiredCount: '필수 횟수', saturdayLateMinutes: '지각 시간', weekStartDate: '주차 시작일', recordDate: '체크 날짜',

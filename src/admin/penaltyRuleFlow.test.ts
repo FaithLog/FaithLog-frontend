@@ -80,6 +80,7 @@ describe('penalty rule flow', () => {
     expect(flow.initialDraft).toEqual({
       amountPerUnit: '300',
       baseAmount: '100',
+      maxAmount: '',
       calculationType: 'MISSING_COUNT',
       requiredCount: '6',
       ruleId: 42,
