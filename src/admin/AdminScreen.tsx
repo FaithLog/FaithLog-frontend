@@ -1778,6 +1778,9 @@ export function AdminScreen({
         requiredCount: parseRequiredNonNegativeInt(penaltyRuleForm.requiredCount, 'requiredCount'),
         baseAmount: parseRequiredNonNegativeInt(penaltyRuleForm.baseAmount, 'baseAmount'),
         amountPerUnit: parseRequiredNonNegativeInt(penaltyRuleForm.amountPerUnit, 'amountPerUnit'),
+        ...(penaltyRuleForm.ruleType === 'SATURDAY_LATE' ? {
+          maxAmount: parseRequiredNonNegativeInt(penaltyRuleForm.maxAmount || '0', 'maxAmount'),
+        } : {}),
       };
 
       const rule =
@@ -10197,6 +10200,20 @@ function AdminPenaltyRules({
               value={form.amountPerUnit}
             />
           </View>
+          {lateMinuteRule ? (
+            <View style={styles.filterField}>
+              <TextField
+                accessibilityLabel="지각 벌금 최대 금액"
+                editable={!busy}
+                helper="비워 두거나 0을 입력하면 한도 없이 계산돼요."
+                keyboardType="number-pad"
+                label="지각 벌금 최대 금액"
+                onChangeText={(maxAmount) => onChangeForm({maxAmount: maxAmount.replace(/\D/g, '')})}
+                placeholder="예: 5000"
+                value={form.maxAmount}
+              />
+            </View>
+          ) : null}
         </View>
         {error ? <AdminInlineError error={error} exposeValidationMessage /> : null}
         <View style={styles.actionRow}>
@@ -13491,7 +13508,7 @@ function getCoffeeCategoryLabel(category: string) {
 
 function getPenaltyRuleSummary(rule: PenaltyRule) {
   if (isSaturdayLatePenaltyRule(rule.ruleType)) {
-    return `적용 중 · 지각 분 기준 · 기본 ${formatWon(rule.baseAmount)} + 1분당 ${formatWon(rule.amountPerUnit)}`;
+    return `적용 중 · 지각 분 기준 · 기본 ${formatWon(rule.baseAmount)} + 1분당 ${formatWon(rule.amountPerUnit)}${rule.maxAmount ? ` · 최대 ${formatWon(rule.maxAmount)}` : ''}`;
   }
 
   return `적용 중 · 미달 횟수 기준 · 주간 ${rule.requiredCount}회 · 기본 ${formatWon(rule.baseAmount)} + 미달 1회당 ${formatWon(rule.amountPerUnit)}`;

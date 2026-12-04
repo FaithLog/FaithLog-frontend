@@ -492,6 +492,7 @@ export type PenaltyRule = {
   requiredCount: number;
   baseAmount: number;
   amountPerUnit: number;
+  maxAmount?: number;
   isActive: boolean;
 };
 
@@ -501,12 +502,14 @@ export type PenaltyRuleCreateRequest = {
   requiredCount: number;
   baseAmount: number;
   amountPerUnit: number;
+  maxAmount?: number;
 };
 
 export type PenaltyRuleUpdateRequest = {
   requiredCount: number;
   baseAmount: number;
   amountPerUnit: number;
+  maxAmount?: number;
   isActive: boolean;
 };
 
