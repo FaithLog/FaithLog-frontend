@@ -22,6 +22,8 @@ vi.mock('./FarmHudAssets', () => ({FarmHudIcon: () => null}));
 vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete: () => void}) => React.createElement('DrawScene', props)}));
 
 import type {DailyMissionApi, DailyMissionSnapshot} from './dailyMissionContract';
+import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
+import type {CompanionServerApi} from './companionServerContract';
 import {getMissionPeriodKeys} from './companionModel';
 import {CompanionProvider} from './CompanionProvider';
 vi.mock('./CompanionGarden', () => ({CompanionGarden: () => null}));
@@ -206,24 +208,33 @@ describe('companion page flows', () => {
     expect(detail.props.silhouette).toBe(true);
     expect(button('정원에 배치하기').props.disabled).toBe(true);
   });
-  it('shows new winter animals as silhouettes and excludes the cat only from the catalog', async () => {
-    await render('manage');
-    const search = (query: string) => act(async () => {
-      tree!.root.findByType('TextField' as React.ElementType).props.onChangeText(query);
+  it('shows all server catalog entries even when another companion request fails', async () => {
+    const api: CompanionServerApi = {
+      load: async (_collection, _balance, _missions, _pool, onCatalog) => {
+        onCatalog?.(BIBLE_FRIEND_DESIGN_CATALOG.map(design => design.id));
+        throw new Error('draw history unavailable');
+      },
+      garden: vi.fn(), draw: vi.fn(), claim: vi.fn(), sell: vi.fn(),
+    };
+    await act(async () => {
+      tree = create(<CompanionProvider api={api}>
+        <CompanionPages initialPage="manage" onBack={vi.fn()} onActivity={vi.fn()} />
+      </CompanionProvider>);
     });
+    await press('전체 도감 보기');
+    expect(text()).toContain('전체 등급 · 134종');
+    await press('동물 등급 및 정렬 설정');
+    await press('레전더리 필터');
     const cards = () => tree!.root.findAllByType('Pressable' as React.ElementType)
       .filter(node => node.props.accessibilityLabel?.includes('상세 보기'));
-    await search('전설 고양이');
+    expect(cards().map(card => card.findByType('Sprite' as React.ElementType).props))
+      .toEqual(expect.arrayContaining(['legendary-cat:unique', 'winter-reindeer:unique', 'winter-owl:unique']
+        .map(designId => expect.objectContaining({designId, silhouette: true}))));
+    expect(cards()).toHaveLength(3);
+    await press('미라클 필터');
     expect(cards()).toHaveLength(1);
-    await press('전체 도감 보기');
-    expect(cards()).toHaveLength(0);
-    for (const [name, id] of [['순록', 'winter-reindeer:unique'], ['올빼미', 'winter-owl:unique']]) {
-      await search(name!);
-      expect(cards()).toHaveLength(1);
-      expect(cards()[0]!.findByType('Sprite' as React.ElementType).props).toMatchObject({
-        designId: id, silhouette: true,
-      });
-    }
+    expect(cards()[0]!.findByType('Sprite' as React.ElementType).props)
+      .toMatchObject({designId: 'jesus:miracle', silhouette: true});
   });
   it('pages the catalog instead of mounting all 130 sprite atlases', async () => {
     await render('manage'); await press('전체 도감 보기');
