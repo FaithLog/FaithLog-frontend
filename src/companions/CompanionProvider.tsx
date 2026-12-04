@@ -37,7 +37,7 @@ type Context = {
   evolveInstance?: (instanceId:string)=>Promise<void>;
   instancesByDesign?: (designId:BibleFriendDesignId,page:number)=>Promise<CompanionInstance[]>;
   saleAvailability?: (designId:BibleFriendDesignId)=>Promise<CompanionSaleAvailability>;
-  gardenSaving?: boolean;state: CompanionState; dispatch: Dispatch<CompanionAction>; nextTransactionId: (kind: string) => string; daily: DailyState; refreshDaily: () => Promise<void>; claimDaily: (ids: readonly DailyMissionId[]) => Promise<void>; server:boolean; busy:boolean; error:string; serverSnapshot:ServerSnapshot|null; missionProgress?:MissionProgress; refresh:()=>Promise<void>; executeDraw?: (count:1|10)=>Promise<readonly BibleFriendDesignId[]>; perform?: (action:CompanionAction)=>Promise<boolean>};
+  gardenSaving?: boolean;state: CompanionState; dispatch: Dispatch<CompanionAction>; nextTransactionId: (kind: string) => string; daily: DailyState; refreshDaily: () => Promise<void>; claimDaily: (ids: readonly DailyMissionId[]) => Promise<void>; server:boolean; busy:boolean; error:string; serverSnapshot:ServerSnapshot|null; drawPool?:ServerSnapshot['pool']; missionProgress?:MissionProgress; refresh:()=>Promise<void>; executeDraw?: (count:1|10)=>Promise<readonly BibleFriendDesignId[]>; perform?: (action:CompanionAction)=>Promise<boolean>};
 const CompanionContext = createContext<Context | null>(null);
 function DemoProvider({children, dailyApi}: PropsWithChildren<{dailyApi?: DailyMissionApi}>) {
   const [state, dispatch] = useReducer(companionReducer, undefined, createCompanionDemoState);
@@ -218,6 +218,13 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const [missionClaiming, setMissionClaiming] = useState(false);
  const missionClaimLock = useRef(false);
  const missionReadGeneration = useRef(0);
+ const [drawPool, setDrawPool] = useState<ServerSnapshot['pool']>(null);
+ const drawPoolRef = useRef<ServerSnapshot['pool']>(null);
+ const updateDrawPool = useCallback((pool: ServerSnapshot['pool']) => {
+  if (!alive.current) return;
+  drawPoolRef.current = pool;
+  setDrawPool(pool);
+ }, []);
  const missionBalanceVersion = useRef(0);
  const updateMissions = useCallback((update: MissionProgress) => {
   if (!alive.current) return;
@@ -243,16 +250,17 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const apply=useCallback((value:ServerSnapshot)=>{
   if(!alive.current)return;
   source.current=value;setSnapshot(value);
+  updateDrawPool(value.pool);
   if (!api.loadMissions) updateMissions({daily: value.daily, attendance: value.attendance, periods: value.periods});
   updateCollection(value, value.balance);
- },[api,updateCollection,updateMissions]);
+ },[api,updateCollection,updateDrawPool,updateMissions]);
  const updateBalance = useCallback((points: number) => {
   if (!alive.current) return;
   const next = {...current.current, points};
   current.current = next;
   setState(next);
  }, []);
- const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);if(!api.loadMissions)setMissionError('');const balanceVersion=missionBalanceVersion.current;try{const loaded=await api.load(updateCollection,points=>{if(balanceVersion===missionBalanceVersion.current)updateBalance(points);},api.loadMissions ? undefined : updateMissions);apply(balanceVersion===missionBalanceVersion.current?loaded:{...loaded,balance:current.current.points});await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCollection,updateMissions]);
+ const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);if(!api.loadMissions)setMissionError('');const balanceVersion=missionBalanceVersion.current;try{const loaded=await api.load(updateCollection,points=>{if(balanceVersion===missionBalanceVersion.current)updateBalance(points);},api.loadMissions ? undefined : updateMissions,updateDrawPool);apply(balanceVersion===missionBalanceVersion.current?loaded:{...loaded,balance:current.current.points});await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCollection,updateDrawPool,updateMissions]);
  const refreshDaily = useCallback(async () => {
   if (!api.loadMissions) {setMissionError(''); await refresh(); return;}
   if (missionClaimLock.current) return;
@@ -405,7 +413,23 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   });}catch{return false;}
  },[api,operate,error,flushGarden,refreshGardenRewards,updateBalance,updateMissions]);
  const claimDaily=useCallback(async(ids:readonly DailyMissionId[])=>{for(const id of ids)if(!await perform({type:'claim',missionId:id,periodKey:'server',status:'ready'}))break;},[perform]);
- const executeDraw=useCallback(async(count:1|10)=>{const result=await operate(()=>api.draw(count));return result.designIds;},[api,operate]);
+ const executeDraw = useCallback(async (count: 1 | 10) => {
+  if (lock.current || !drawPoolRef.current) throw new Error('뽑기 정보를 먼저 새로 확인해주세요.');
+  lock.current = true;
+  setBusy(true);
+  try {
+   const result = await api.draw(count);
+   missionBalanceVersion.current++;
+   updateBalance(result.balance);
+   return result.designIds;
+  } finally {
+   lock.current = false;
+   if (alive.current) {
+    setBusy(false);
+    void refresh();
+   }
+  }
+ }, [api, refresh, updateBalance]);
  const careInstance=useCallback(async(id:string,action:CompanionCareAction,facilitySlot?:number)=>{
   if(!api.careInstance || !instances || instanceBusy.current || lock.current || error) return;
   const found=instances.find(item=>item.instanceId===id);
@@ -587,7 +611,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  }, [api, apply]);
 
  const daily:DailyState={snapshot:missionProgress.daily??null,error:missionError,loading:api.loadMissions ? missionLoading : busy,claiming:missionClaiming};
- return <CompanionContext.Provider value={{...(api.gardenRewards ? {gardenRewards,refreshGardenRewards,selectRewardBackground,renameCompanion} : {}),...(api.careReminder ? {careReminder: api.careReminder} : {}),...(api.expedition ? {expedition: api.expedition} : {}),...(api.friendGardens ? {friendGardens: api.friendGardens} : {}),...(api.loadGardenShop && api.purchaseGardenDecoration ? {loadGardenShop: api.loadGardenShop, purchaseGardenDecoration} : {}),...(api.careGifts&&api.claimCareGift?{careGifts:api.careGifts,claimCareGift}:{}),gardenSaving,wakeInstance,shardBalance,loadShards,exchangeShard,boostWithShards,baseAppearance,...(appearanceReady ? {toggleAppearance} : {}),instances,farmAnimation,careError,careInstance,evolveInstance,...(api.instancesByDesign?{instancesByDesign}:{}),...(api.saleAvailability?{saleAvailability:api.saleAvailability}:{}),state,dispatch:action=>{void perform(action);},nextTransactionId:kind=>`${kind}-${Date.now()}`,daily,refreshDaily,claimDaily,server:true,busy,error,serverSnapshot:snapshot,missionProgress,refresh,executeDraw,perform}}>{children}</CompanionContext.Provider>;
+ return <CompanionContext.Provider value={{...(api.gardenRewards ? {gardenRewards,refreshGardenRewards,selectRewardBackground,renameCompanion} : {}),...(api.careReminder ? {careReminder: api.careReminder} : {}),...(api.expedition ? {expedition: api.expedition} : {}),...(api.friendGardens ? {friendGardens: api.friendGardens} : {}),...(api.loadGardenShop && api.purchaseGardenDecoration ? {loadGardenShop: api.loadGardenShop, purchaseGardenDecoration} : {}),...(api.careGifts&&api.claimCareGift?{careGifts:api.careGifts,claimCareGift}:{}),gardenSaving,wakeInstance,shardBalance,loadShards,exchangeShard,boostWithShards,baseAppearance,...(appearanceReady ? {toggleAppearance} : {}),instances,farmAnimation,careError,careInstance,evolveInstance,...(api.instancesByDesign?{instancesByDesign}:{}),...(api.saleAvailability?{saleAvailability:api.saleAvailability}:{}),state,dispatch:action=>{void perform(action);},nextTransactionId:kind=>`${kind}-${Date.now()}`,daily,refreshDaily,claimDaily,server:true,busy,error,serverSnapshot:snapshot,drawPool,missionProgress,refresh,executeDraw,perform}}>{children}</CompanionContext.Provider>;
 }
 export function useCompanions() {
   const value = useContext(CompanionContext);
