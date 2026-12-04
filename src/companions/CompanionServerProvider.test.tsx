@@ -129,6 +129,29 @@ describe('server companion state ownership',()=>{
   expect(current.missionProgress?.attendance?.claimed).toBe(true);
   expect(current.state.points).toBe(1050);
  });
+ it('reveals a confirmed draw when the rest of the companion data fails', async () => {
+  const s = snapshot(1000);
+  const api = apiFor(s);
+  const pool = {poolVersion: 'standard-v2', unitCost: 100, totalWeight: 1, entries: [
+   {designId: 'david-lamb:base' as const, weight: 1},
+  ]};
+  api.load = vi.fn(async (_collection, _balance, _missions, onPool) => {
+   onPool?.(pool);
+   throw new Error('catalog unavailable');
+  });
+  api.draw = vi.fn(async () => ({
+   operationId: 'draw-1', designIds: ['david-lamb:base' as const], pointDelta: -100,
+   balance: 900, policyVersion: 'standard-v2', quantity: 1, unitPrice: 100,
+  }));
+  await mount(api);
+  expect(current.serverSnapshot).toBeNull();
+  expect(current.drawPool).toEqual(pool);
+  await act(async () => {
+   expect(await current.executeDraw!(1)).toEqual(['david-lamb:base']);
+  });
+  expect(current.state.points).toBe(900);
+  expect(api.draw).toHaveBeenCalledOnce();
+ });
  it('preserves pending garden edits and rejects repeated mission taps during a claim',async()=>{
   const s=snapshot(7);const api=apiFor(s);let release!:()=>void;
   api.claim=vi.fn(async()=>{await new Promise<void>(resolve=>{release=resolve;});return{balance:37,daily:s.daily};});
