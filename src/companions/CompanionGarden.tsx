@@ -248,7 +248,7 @@ export function CompanionGarden({onOpen, onOpenQuiz, onDragStateChange, decorati
         const visual=resolveFarmSpriteVisual(animal,reduceMotion?null:runningAnimation,elapsed);
         const farmAction=agent.motion==='held'||(agent.motion==='walk'&&!visual.pauseMovement)
           ? undefined : visual.action;
-        return <Fragment key={key}><GardenAnimal {...(slot.instanceId?{instanceId:slot.instanceId}:{})} designId={id} name={animal?.nickname ?? name} agent={agent} elapsed={elapsed} reduceMotion={reduceMotion} previewOnly={previewOnly || photoMode} enableCatReaction={!photoMode}
+        return <Fragment key={key}><GardenAnimal {...(slot.instanceId?{instanceId:slot.instanceId}:{})} designId={id} name={animal?.nickname ?? name} agent={agent} elapsed={elapsed} reduceMotion={reduceMotion} previewOnly={photoMode} enableCatReaction={!photoMode}
           evolutionStage={animal && (!baseAppearance?.has(animal.instanceId) || farmAction==='evolve')
             ? (animal.level-1) as 0|1|2 : 0} selected={!photoMode && selectedKey===key && !!selected}
           {...(farmAction ? {farmAction} : {})} farmActionElapsedMs={visual.elapsedMs}

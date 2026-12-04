@@ -2043,6 +2043,7 @@ function AuthenticatedShellContent({
     setUserHomeView('companions');
   }, [gardenOpenRequestKey]);
   const [calendarInitialDate, setCalendarInitialDate] = useState<string | null>(null);
+  const [homeAnimalDragging, setHomeAnimalDragging] = useState(false);
   const companionScrollRef = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     if (userHomeView === 'bibleQuiz') companionScrollRef.current?.scrollTo({y: 0, animated: false});
@@ -2611,6 +2612,7 @@ function AuthenticatedShellContent({
       ) : (
         <ScrollView
           ref={companionScrollRef}
+          scrollEnabled={!homeAnimalDragging}
           contentContainerStyle={[
             styles.shellContent,
             Platform.OS === 'android'
@@ -2725,6 +2727,7 @@ function AuthenticatedShellContent({
             />
           ) : (
             <UserHomeDashboard
+              onAnimalDragStateChange={setHomeAnimalDragging}
               onOpenQuiz={() => {quizOrigin.current = 'dashboard'; setUserHomeView('bibleQuiz');}}
               onOpenCompanions={(page) => {setCompanionPage(page); setUserHomeView('companions');}}
               onOpenAnnouncements={() => {
@@ -3104,6 +3107,7 @@ function CampusDetailScreen({
 }
 
 function UserHomeDashboard({
+  onAnimalDragStateChange,
   onOpenCompanions,
   onOpenQuiz,
   canOpenAdminMode,
@@ -3124,6 +3128,7 @@ function UserHomeDashboard({
   state,
   yearlyRecap,
 }: {
+  onAnimalDragStateChange: (dragging: boolean) => void;
   onOpenCompanions: (page: CompanionPage) => void;
   onOpenQuiz: () => void;
   canOpenAdminMode: boolean;
@@ -3373,7 +3378,7 @@ function UserHomeDashboard({
       </View>
 
       {campusReady && isCompanionPreviewEnabled() ? <NewFriendsAnnouncement /> : null}
-      {isCompanionPreviewEnabled() ? <CompanionGarden mode="home" onOpen={onOpenCompanions} onOpenQuiz={onOpenQuiz} /> :
+      {isCompanionPreviewEnabled() ? <CompanionGarden mode="home" onDragStateChange={onAnimalDragStateChange} onOpen={onOpenCompanions} onOpenQuiz={onOpenQuiz} /> :
         <Button variant="secondary" accessibilityLabel="오늘의 성경 퀴즈 풀기" onPress={onOpenQuiz}>퀴즈 풀기</Button>}
 
       {yearlyRecap ? (

@@ -90,7 +90,7 @@ export function GardenAnimal(props: Props) {
           elapsed={reaction ? elapsedReaction : reduceMotion ? 0 : Math.max(0, elapsed - agent.motionSince)}
           {...(reduceMotion ? {frame: reaction ? 2 : 0} : {})} size={GARDEN_ANIMAL_SIZE}/>
       ) : isWinterCompanion(designId) ? (
-        <WinterCompanionSprite designId={designId} motion={reaction ? 'happy' : reduceMotion ? 'idle' : agent.motion}
+        <WinterCompanionSprite designId={designId} keepReactionMounted motion={reaction ? 'happy' : reduceMotion ? 'idle' : agent.motion}
           elapsedMs={reaction ? elapsedReaction : reduceMotion ? 0 : Math.max(0, elapsed - agent.motionSince)}
           {...(reaction ? {reaction} : {})} reduceMotion={reduceMotion} size={GARDEN_ANIMAL_SIZE} silhouette={false}/>
       ) : evolutionStage > 0 || farmAction ? (
@@ -100,7 +100,7 @@ export function GardenAnimal(props: Props) {
           {...(farmAction ? {farmAction} : {})} farmActionElapsedMs={farmActionElapsedMs}
           reduceMotion={reduceMotion} size={GARDEN_ANIMAL_SIZE}/>
       ) : (
-        <BibleFriendDesignSprite designId={designId}
+        <BibleFriendDesignSprite designId={designId} keepFramesMounted
           motion={reduceMotion ? 'idle' : agent.motion}
           elapsedMs={reduceMotion ? 0 : Math.max(0,elapsed-agent.motionSince)}
           size={GARDEN_ANIMAL_SIZE}/>
