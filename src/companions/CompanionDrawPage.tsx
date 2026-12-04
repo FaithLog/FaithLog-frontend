@@ -10,10 +10,10 @@ import {useCompanions} from './CompanionProvider';
 import {companionStyles as s} from './companionStyles';
 
 export function CompanionDrawPage({onManage, onMissions}: {onManage: () => void; onMissions: () => void}) {
-  const {state, dispatch, nextTransactionId,server,busy,error,serverSnapshot,executeDraw} = useCompanions();
-  const unitCost=serverSnapshot?.pool?.unitCost??DRAW_COST;
+  const {state, dispatch, nextTransactionId,server,busy,serverSnapshot,drawPool,executeDraw,refresh} = useCompanions();
+  const unitCost=drawPool?.unitCost??DRAW_COST;
   const demoPool = getBibleFriendDemoDrawPool();
-  const activePool = server ? serverSnapshot?.pool : undefined;
+  const activePool = server ? drawPool : undefined;
   const totalWeight = activePool?.totalWeight ?? demoPool.totalWeight;
   const specialOdds = [LEGENDARY_CAT_ID, ...WINTER_COMPANION_IDS].flatMap(id => {
     const weight = server
@@ -57,10 +57,11 @@ export function CompanionDrawPage({onManage, onMissions}: {onManage: () => void;
     </View> : <View style={s.hero}><Chip label={winterAvailable ? "겨울 한정 · 2월 28일까지" : "친구 뽑기"} tone="info" /><Text style={[s.title, s.centerText]}>작은 정원에 찾아올{'\n'}새로운 친구</Text><View style={[s.row, {justifyContent: 'center'}]}>{(winterAvailable ? WINTER_COMPANION_IDS : ['david-lamb:base', 'hope-rabbit:starlight', 'daniel-lion:unique'] as const).map(id => <BibleFriendDesignSprite key={id} designId={id} size={80} />)}</View><Text style={[s.body, s.centerText]}>작은 실천으로 모은 포인트로{'\n'}나만의 친구를 만나보세요.</Text><Text style={s.eyebrow}>한 번의 만남 · {unitCost}P</Text></View>}
     {!playing ? <>
       {message ? <Text accessibilityLiveRegion="polite" style={s.message}>{message}</Text> : null}
-      <View style={s.row}>{([1, 10] as const).map(count => <View key={count} style={s.action}><Button accessibilityLabel={`${count}개 뽑기 ${count * unitCost}포인트`} fullWidth disabled={busy || Boolean(error) || server && !serverSnapshot?.pool || state.points < count * unitCost} onPress={() => void draw(count)} variant={count === 10 ? 'primary' : 'secondary'}>{count}개 뽑기{'\n'}{(count * unitCost).toLocaleString()} P</Button></View>)}</View>
-      {state.points < unitCost ? <Button accessibilityLabel="포인트를 모으러 미션으로 이동" onPress={onMissions}>미션으로 포인트 모으기</Button> : null}
+      <View style={s.row}>{([1, 10] as const).map(count => <View key={count} style={s.action}><Button accessibilityLabel={`${count}개 뽑기 ${count * unitCost}포인트`} fullWidth disabled={busy || server && !activePool || state.points < count * unitCost} onPress={() => void draw(count)} variant={count === 10 ? 'primary' : 'secondary'}>{count}개 뽑기{'\n'}{(count * unitCost).toLocaleString()} P</Button></View>)}</View>
+      {server && !busy && !activePool ? <Button accessibilityLabel="뽑기 정보 다시 불러오기" onPress={() => void refresh()}>뽑기 정보 다시 불러오기</Button> : null}
+      {(!server || activePool) && state.points < unitCost ? <Button accessibilityLabel="포인트를 모으러 미션으로 이동" onPress={onMissions}>미션으로 포인트 모으기</Button> : null}
       <Button fullWidth size="compact" accessibilityLabel="등장 확률 안내 펼치기" onPress={() => setShowOdds(value => !value)} variant="ghost">{showOdds ? '등장 확률 닫기' : '등장 확률 보기'}</Button>
-      {showOdds ? <View style={s.card}>{Object.entries(server && serverSnapshot?.pool ? serverSnapshot.pool.entries.reduce<Record<string,number>>((totals,e)=>{const r=BIBLE_FRIEND_DESIGN_CATALOG.find(d=>d.id===e.designId)!.rarity;totals[r]=(totals[r]??0)+e.weight;return totals;},{}) : demoPool.rarityWeights).map(([rarity, weight]) => <View key={rarity} style={s.between}><Text style={s.body}>{RARITY_LABELS[rarity as keyof typeof RARITY_LABELS]}</Text><Text style={s.body}>{(weight / (serverSnapshot?.pool?.totalWeight ?? demoPool.totalWeight) * 100).toFixed(2)}%</Text></View>)}{specialOdds.map(odds => <View key={odds.id} style={s.between}>
+      {showOdds ? <View style={s.card}>{Object.entries(activePool ? activePool.entries.reduce<Record<string,number>>((totals,e)=>{const r=BIBLE_FRIEND_DESIGN_CATALOG.find(d=>d.id===e.designId)!.rarity;totals[r]=(totals[r]??0)+e.weight;return totals;},{}) : demoPool.rarityWeights).map(([rarity, weight]) => <View key={rarity} style={s.between}><Text style={s.body}>{RARITY_LABELS[rarity as keyof typeof RARITY_LABELS]}</Text><Text style={s.body}>{(weight / totalWeight * 100).toFixed(2)}%</Text></View>)}{specialOdds.map(odds => <View key={odds.id} style={s.between}>
         <Text style={s.body}>{odds.name}</Text><Text style={s.body}>{(odds.weight / totalWeight * 100).toFixed(2)}%</Text>
       </View>)}<Text style={s.caption}>미라클 0.01%는 예수님 캐릭터예요. 다른 등급은 동물별 합산 확률이에요. 10개도 개별 추첨이며 등급 보장은 없어요. {server ? '서버의 현재 뽑기 확률이에요.' : '현재는 에셋 설정을 사용하는 체험 확률이에요.'}</Text></View> : null}
     </> : null}
