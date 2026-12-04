@@ -39,7 +39,7 @@ describe('penalty rule mobile layout contract', () => {
   it('announces logical page changes and freezes every field during save', () => {
     expect(adminScreenSource).toContain('벌금 규칙 추가 페이지입니다.');
     expect(adminScreenSource).toContain('벌금 규칙 목록으로 돌아왔습니다.');
-    expect(adminScreenSource.match(/editable=\{!busy\}/g)).toHaveLength(3);
+    expect(adminScreenSource.match(/editable=\{!busy\}/g)).toHaveLength(4);
     expect(penaltyRuleSaveSource).toContain('isActive: true');
   });
 

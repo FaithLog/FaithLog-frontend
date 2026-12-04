@@ -817,6 +817,9 @@ function toPenaltyRuleCreateRequest(body: PenaltyRuleCreateRequest): PenaltyRule
     requiredCount: toNonNegativeInteger(body.requiredCount, '필수 기준 횟수'),
     baseAmount: toNonNegativeInteger(body.baseAmount, '기본 금액'),
     amountPerUnit: toNonNegativeInteger(body.amountPerUnit, '단위당 금액'),
+    ...(body.maxAmount === undefined ? {} : {
+      maxAmount: toNonNegativeInteger(body.maxAmount, '지각 벌금 최대 금액'),
+    }),
   };
 }
 
@@ -825,6 +828,9 @@ function toPenaltyRuleUpdateRequest(body: PenaltyRuleUpdateRequest): PenaltyRule
     requiredCount: toNonNegativeInteger(body.requiredCount, '필수 기준 횟수'),
     baseAmount: toNonNegativeInteger(body.baseAmount, '기본 금액'),
     amountPerUnit: toNonNegativeInteger(body.amountPerUnit, '단위당 금액'),
+    ...(body.maxAmount === undefined ? {} : {
+      maxAmount: toNonNegativeInteger(body.maxAmount, '지각 벌금 최대 금액'),
+    }),
     isActive: Boolean(body.isActive),
   };
 }
