@@ -7,6 +7,7 @@ import type {
 export type PenaltyRuleDraft = {
   amountPerUnit: string;
   baseAmount: string;
+  maxAmount: string;
   calculationType: PenaltyCalculationType;
   requiredCount: string;
   ruleId: number | null;
@@ -33,6 +34,7 @@ export const penaltyRuleTypes: readonly PenaltyRuleType[] = [
 export const emptyPenaltyRuleDraft: PenaltyRuleDraft = {
   amountPerUnit: '',
   baseAmount: '',
+  maxAmount: '',
   calculationType: 'MISSING_COUNT',
   requiredCount: '',
   ruleId: null,
@@ -137,6 +139,7 @@ export function createPenaltyRuleEditDraft(rule: PenaltyRule): PenaltyRuleDraft 
   return {
     amountPerUnit: String(rule.amountPerUnit),
     baseAmount: String(rule.baseAmount),
+    maxAmount: rule.maxAmount ? String(rule.maxAmount) : '',
     calculationType: rule.calculationType,
     requiredCount: String(rule.requiredCount),
     ruleId: rule.id,
@@ -156,6 +159,7 @@ export function isPenaltyRuleDraftDirty(
   return (
     draft.amountPerUnit !== initial.amountPerUnit ||
     draft.baseAmount !== initial.baseAmount ||
+    draft.maxAmount !== initial.maxAmount ||
     draft.calculationType !== initial.calculationType ||
     draft.requiredCount !== initial.requiredCount ||
     draft.ruleId !== initial.ruleId ||
