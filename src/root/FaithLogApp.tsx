@@ -2024,7 +2024,7 @@ function AuthenticatedShellContent({
   const [userHomeView, setUserHomeView] = useState<'dashboard' | 'monthlyCalendar' | 'shepherdAttendance' | 'companions' | 'bibleQuiz'>('dashboard');
   const quizApi = useMemo(() => createBibleQuizApi(() => resolveCurrentAccessToken(() => undefined)), []);
   const quizStorage = useMemo(() => quizProgressStorage(state.user.id), [state.user.id]);
-  const {refresh: refreshCompanions} = useCompanions();
+  const {refresh: refreshCompanions, refreshDaily: refreshMissions} = useCompanions();
   const onMissionProgressChanged = useCallback(() => {void refreshCompanions();}, [refreshCompanions]);
   const quizOrigin = useRef<'dashboard' | 'companions'>('dashboard');
   useEffect(() => {
@@ -2043,7 +2043,6 @@ function AuthenticatedShellContent({
     setUserHomeView('companions');
   }, [gardenOpenRequestKey]);
   const [calendarInitialDate, setCalendarInitialDate] = useState<string | null>(null);
-  const [homeAnimalDragging, setHomeAnimalDragging] = useState(false);
   const companionScrollRef = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     if (userHomeView === 'bibleQuiz') companionScrollRef.current?.scrollTo({y: 0, animated: false});
@@ -2612,7 +2611,6 @@ function AuthenticatedShellContent({
       ) : (
         <ScrollView
           ref={companionScrollRef}
-          scrollEnabled={!homeAnimalDragging}
           contentContainerStyle={[
             styles.shellContent,
             Platform.OS === 'android'
@@ -2727,7 +2725,6 @@ function AuthenticatedShellContent({
             />
           ) : (
             <UserHomeDashboard
-              onAnimalDragStateChange={setHomeAnimalDragging}
               onOpenQuiz={() => {quizOrigin.current = 'dashboard'; setUserHomeView('bibleQuiz');}}
               onOpenCompanions={(page) => {setCompanionPage(page); setUserHomeView('companions');}}
               onOpenAnnouncements={() => {
@@ -2778,7 +2775,7 @@ function AuthenticatedShellContent({
             initialSelectedDate={devotionInitialDate}
             onOpenAdminMode={openAdminMode}
             onOpenNotifications={openNotificationSettings}
-            onWeeklySaved={onMissionProgressChanged}
+            onWeeklySaved={refreshMissions}
             setAuthState={setAuthState}
             state={state}
           />
@@ -3107,7 +3104,6 @@ function CampusDetailScreen({
 }
 
 function UserHomeDashboard({
-  onAnimalDragStateChange,
   onOpenCompanions,
   onOpenQuiz,
   canOpenAdminMode,
@@ -3128,7 +3124,6 @@ function UserHomeDashboard({
   state,
   yearlyRecap,
 }: {
-  onAnimalDragStateChange: (dragging: boolean) => void;
   onOpenCompanions: (page: CompanionPage) => void;
   onOpenQuiz: () => void;
   canOpenAdminMode: boolean;
@@ -3378,7 +3373,7 @@ function UserHomeDashboard({
       </View>
 
       {campusReady && isCompanionPreviewEnabled() ? <NewFriendsAnnouncement /> : null}
-      {isCompanionPreviewEnabled() ? <CompanionGarden mode="home" onDragStateChange={onAnimalDragStateChange} onOpen={onOpenCompanions} onOpenQuiz={onOpenQuiz} /> :
+      {isCompanionPreviewEnabled() ? <CompanionGarden mode="home" onOpen={onOpenCompanions} onOpenQuiz={onOpenQuiz} /> :
         <Button variant="secondary" accessibilityLabel="오늘의 성경 퀴즈 풀기" onPress={onOpenQuiz}>퀴즈 풀기</Button>}
 
       {yearlyRecap ? (
