@@ -1,8 +1,9 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {application, firebaseRemoteConfig, reactNative, remoteConfigInstance} = vi.hoisted(() => {
+const {application, firebaseRemoteConfig, reactNative, remoteConfigInstance, recordError} = vi.hoisted(() => {
   const instance = {
     fetchAndActivate: vi.fn(),
+    ensureInitialized: vi.fn(),
     getValue: vi.fn(),
     setConfigSettings: vi.fn(),
     setDefaults: vi.fn(),
@@ -25,6 +26,7 @@ const {application, firebaseRemoteConfig, reactNative, remoteConfigInstance} = v
       Platform: {OS: 'android'},
     },
     remoteConfigInstance: instance,
+    recordError: vi.fn(),
   };
 });
 
@@ -32,8 +34,14 @@ vi.mock('expo-application', () => application);
 vi.mock('react-native', () => reactNative);
 vi.mock('@react-native-firebase/remote-config', () => ({
   getRemoteConfig: firebaseRemoteConfig,
+  ensureInitialized: (_instance: unknown) => remoteConfigInstance.ensureInitialized(),
   fetchAndActivate: (_instance: unknown) => remoteConfigInstance.fetchAndActivate(),
   getValue: (_instance: unknown, key: string) => remoteConfigInstance.getValue(key),
+}));
+
+vi.mock('@react-native-firebase/crashlytics', () => ({
+  getCrashlytics: vi.fn(() => ({})),
+  recordError,
 }));
 
 import {loadNativeUpdateRequirement} from './nativeRemoteUpdateConfig';
@@ -48,6 +56,7 @@ describe('loadNativeUpdateRequirement', () => {
     reactNative.NativeModules.RNFBAppModule = {};
     reactNative.NativeModules.RNFBConfigModule = {};
     reactNative.NativeModules.RNFBRemoteConfigModule = undefined;
+    remoteConfigInstance.ensureInitialized.mockResolvedValue(undefined);
     remoteConfigInstance.setConfigSettings.mockResolvedValue(undefined);
     remoteConfigInstance.setDefaults.mockResolvedValue(null);
     remoteConfigInstance.fetchAndActivate.mockResolvedValue(true);
@@ -66,10 +75,13 @@ describe('loadNativeUpdateRequirement', () => {
     expect(firebaseRemoteConfig).toHaveBeenCalledWith();
     expect(remoteConfigInstance.setDefaults).toHaveBeenCalledWith(DEFAULT_REMOTE_UPDATE_VALUES);
     expect(remoteConfigInstance.fetchAndActivate).toHaveBeenCalledTimes(1);
+    expect(remoteConfigInstance.ensureInitialized).toHaveBeenCalledTimes(1);
+    expect(remoteConfigInstance.ensureInitialized.mock.invocationCallOrder[0])
+      .toBeLessThan(remoteConfigInstance.fetchAndActivate.mock.invocationCallOrder[0]);
   });
 
   it.each(['android', 'ios'] as const)(
-    'keeps the normal %s check on the 15-minute cache',
+    'keeps the normal %s check on the one-minute cache',
     async (platform) => {
       reactNative.Platform.OS = platform;
 
@@ -77,7 +89,7 @@ describe('loadNativeUpdateRequirement', () => {
 
       expect(remoteConfigInstance.setConfigSettings).toHaveBeenCalledWith({
         fetchTimeoutMillis: 10_000,
-        minimumFetchIntervalMillis: 15 * 60 * 1_000,
+        minimumFetchIntervalMillis: 60 * 1_000,
       });
     },
   );
@@ -116,11 +128,39 @@ describe('loadNativeUpdateRequirement', () => {
     expect(firebaseRemoteConfig).not.toHaveBeenCalled();
   });
 
-  it('fails open without a supported native module', async () => {
-    reactNative.NativeModules.RNFBConfigModule = undefined;
+  it.each(['android', 'ios'] as const)(
+    'fetches and enforces %s policy even without the legacy NativeModules entries',
+    async (platform) => {
+      reactNative.Platform.OS = platform;
+      reactNative.NativeModules.RNFBAppModule = undefined;
+      reactNative.NativeModules.RNFBConfigModule = undefined;
+      remoteConfigInstance.getValue.mockImplementation((key: keyof typeof DEFAULT_REMOTE_UPDATE_VALUES) => ({
+        asString: () => key === (platform === 'android' ? 'android_min_build' : 'ios_min_build')
+          ? '36' : DEFAULT_REMOTE_UPDATE_VALUES[key],
+      }));
 
+      await expect(loadNativeUpdateRequirement()).resolves.toMatchObject({required: true});
+      expect(firebaseRemoteConfig).toHaveBeenCalledTimes(1);
+      expect(remoteConfigInstance.fetchAndActivate).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('still fetches if initializing the cache fails', async () => {
+    remoteConfigInstance.ensureInitialized.mockRejectedValueOnce(new Error('cache unavailable'));
+    remoteConfigInstance.getValue.mockImplementation((key: keyof typeof DEFAULT_REMOTE_UPDATE_VALUES) => ({
+      asString: () => key === 'android_min_build' ? '36' : DEFAULT_REMOTE_UPDATE_VALUES[key],
+    }));
+
+    await expect(loadNativeUpdateRequirement()).resolves.toMatchObject({required: true});
+    expect(remoteConfigInstance.fetchAndActivate).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a sanitized fetch failure and allows access without an activated minimum', async () => {
+    remoteConfigInstance.fetchAndActivate.mockRejectedValueOnce(new Error('private native details'));
     await expect(loadNativeUpdateRequirement()).resolves.toEqual({required: false});
-    expect(firebaseRemoteConfig).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(recordError).toHaveBeenCalledWith(
+      expect.anything(), new Error('FaithLog update check: fetch'),
+    ));
   });
 
   it('uses activated cache when fetch fails', async () => {
