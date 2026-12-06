@@ -127,7 +127,7 @@ describe('AppUpdateGate', () => {
     expect(native.removeAppState).toHaveBeenCalledTimes(1);
   });
 
-  it('bypasses the cache only when returning from an active update screen', async () => {
+  it('bypasses the cache on startup and when returning from an active update screen', async () => {
     const checkForUpdate = vi.fn()
       .mockResolvedValueOnce({
         required: true,
@@ -142,7 +142,7 @@ describe('AppUpdateGate', () => {
     });
     mounted.push(renderer);
 
-    expect(checkForUpdate).toHaveBeenNthCalledWith(1, {bypassCache: false});
+    expect(checkForUpdate).toHaveBeenNthCalledWith(1, {bypassCache: true});
     expect(renderer.root.findAllByType(TextMarker)).toHaveLength(0);
 
     await act(async () => {
@@ -167,7 +167,7 @@ describe('AppUpdateGate', () => {
       native.appStateListener?.('active');
     });
 
-    expect(checkForUpdate).toHaveBeenNthCalledWith(1, {bypassCache: false});
+    expect(checkForUpdate).toHaveBeenNthCalledWith(1, {bypassCache: true});
     expect(checkForUpdate).toHaveBeenNthCalledWith(2, {bypassCache: false});
   });
 
