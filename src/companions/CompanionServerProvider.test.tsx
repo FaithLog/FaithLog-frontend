@@ -329,6 +329,8 @@ describe('sale availability respects protected copies and separate shard eligibi
  it('uses server sellable count instead of raw inventory minus one',async()=>{
   const s=snapshot();s.inventory={'david-lamb:base':3};
   const api=apiFor(s);
+  api.growthShards=vi.fn(async()=>10);
+  api.exchangeShard=vi.fn();
   api.saleAvailability=vi.fn(async()=>({
    designId:'david-lamb:base' as const,ownedQuantity:3,sellableQuantity:1,shardExchangeableQuantity:0,
   }));
@@ -342,6 +344,7 @@ describe('sale availability respects protected copies and separate shard eligibi
   const byLabel=(label:string)=>tree!.root.findAllByType('Button' as React.ElementType)
    .find(item=>item.props.accessibilityLabel===label);
   expect(byLabel('중복 동물 판매 확인')?.props.disabled).not.toBe(true);
+  expect(byLabel('중복 동물 성장 조각 교환')?.props.disabled).toBe(true);
   expect(byLabel('판매 수량 늘리기')?.props.disabled).toBe(true);
   await act(async()=>byLabel('판매 가능한 중복 모두 선택')?.props.onPress());
   expect(tree!.root.findAllByType('Text' as React.ElementType)
