@@ -90,6 +90,8 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const [state,setState]=useState(empty);const current=useRef(state);
  const [snapshot,setSnapshot]=useState<ServerSnapshot|null>(null);const source=useRef<ServerSnapshot|null>(null);
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const lock=useRef(false);const alive=useRef(true);
+ // Garden reads can succeed even if an unrelated mission/catalog request fails.
+ const confirmedGarden = useRef<ServerSnapshot['garden']|null>(null);
  const gardenDirty = useRef(false);
  const gardenRevision = useRef(0);
  const gardenInstancesDirty = useRef(false);
@@ -197,6 +199,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   points?: number,
  ) => {
   if (!alive.current) return;
+  confirmedGarden.current = garden;
   const previous = current.current;
   const slots = [...garden.placements].sort((a, b) => a.slot - b.slot).map(p => ({
    designId: p.designId, instanceId: p.instanceId ?? null, x: p.x, y: p.y,
@@ -286,7 +289,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const flushGarden = useCallback(async function saveGarden(): Promise<void> {
   if (gardenTimer.current) clearTimeout(gardenTimer.current);
   gardenTimer.current = null;
-  if (!gardenDirty.current || !source.current) return;
+  if (!gardenDirty.current || !confirmedGarden.current) return;
   if (lock.current) {
     gardenTimer.current = setTimeout(() => {void saveGarden();}, 700);
     return;
@@ -295,9 +298,10 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   setBusy(true);
   const revision = gardenRevision.current;
   const draft = current.current;
+  const previousGarden = confirmedGarden.current;
   try {
     const garden = await api.garden({
-      version:source.current.garden.version,
+      version:previousGarden.version,
       backgroundId:draft.backgroundId === 'default' ? null : draft.backgroundId,
       placements:companionGardenSlots(draft).map((p,index)=>({
         slot:index+1,designId:p.designId,x:p.x,y:p.y,
@@ -308,7 +312,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
     // A new garden assignment may point at a different owned instance.
     // Refresh only the <=5 equipped pets, not the full wallet/catalog/
     // inventory snapshot. Background-only changes require no extra API call.
-    const previous = [...source.current!.garden.placements]
+    const previous = [...previousGarden.placements]
       .sort((a,b)=>a.slot-b.slot).map(item=>item.instanceId??item.designId);
     const updated = [...garden.placements]
       .sort((a,b)=>a.slot-b.slot).map(item=>item.instanceId??item.designId);
@@ -316,7 +320,11 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
       previous.some((id,index)=>id!==updated[index]);
     gardenInstancesDirty.current ||= equippedChanged;
     gardenDirty.current = revision !== gardenRevision.current;
-    apply({...source.current!,garden});
+    updateCollection({garden,inventory:current.current.inventory});
+    if(source.current){
+      source.current={...source.current,garden,inventory:current.current.inventory};
+      setSnapshot(source.current);
+    }
     if (!gardenDirty.current) {
       setGardenSaving(false);
       if (gardenInstancesDirty.current) {
@@ -330,7 +338,9 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
       if (gardenTimer.current) clearTimeout(gardenTimer.current);
       gardenTimer.current = null;
       setGardenSaving(false);
-      apply(source.current!);
+      updateCollection({garden:previousGarden,inventory:current.current.inventory});
+      // An uncertain write may already have committed. Require a fresh read.
+      confirmedGarden.current = null;
       if (gardenInstancesDirty.current) {
         gardenInstancesDirty.current = false;
         await refreshInstances();
@@ -345,7 +355,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
       gardenTimer.current = setTimeout(() => {void saveGarden();}, 700);
     }
   }
- }, [api,apply,refreshInstances]);
+ }, [api,updateCollection,refreshInstances]);
  useEffect(() => {
   alive.current = true;
   void refresh();
@@ -369,8 +379,10 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const operate=useCallback(async<T,>(job:()=>Promise<T>):Promise<T>=>{if(lock.current||!source.current||error)throw new Error('서버 정보를 먼저 새로 확인해주세요.');lock.current=true;setBusy(true);try{const result=await job();apply(await api.load());return result;}catch(e){if(alive.current)setError('처리 결과를 확인해주세요. 새로 확인한 뒤 다시 시도할 수 있어요.');throw e;}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,error]);
  const perform=useCallback(async(action:CompanionAction)=>{
   if (['background','equip','replace','equip-instance','unequip-instance'].includes(action.type)) {
-    if (!source.current || error) return false;
-    if (action.type === 'background' && action.backgroundId !== 'default' && !source.current.backgrounds.includes(action.backgroundId)) return false;
+    const removing = action.type === 'unequip-instance' ||
+      (action.type === 'equip' && current.current.equipped.includes(action.designId));
+    if (!confirmedGarden.current || (!removing && (!source.current || error))) return false;
+    if (action.type === 'background' && action.backgroundId !== 'default' && !source.current?.backgrounds.includes(action.backgroundId)) return false;
     const next = companionReducer(current.current,action);
     if (next === current.current) return false;
     current.current = next;
