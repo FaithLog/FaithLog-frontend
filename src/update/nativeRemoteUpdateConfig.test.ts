@@ -77,7 +77,7 @@ describe('loadNativeUpdateRequirement', () => {
     expect(remoteConfigInstance.fetchAndActivate).toHaveBeenCalledTimes(1);
     expect(remoteConfigInstance.ensureInitialized).toHaveBeenCalledTimes(1);
     expect(remoteConfigInstance.ensureInitialized.mock.invocationCallOrder[0])
-      .toBeLessThan(remoteConfigInstance.fetchAndActivate.mock.invocationCallOrder[0]);
+      .toBeLessThan(remoteConfigInstance.fetchAndActivate.mock.invocationCallOrder[0]!);
   });
 
   it.each(['android', 'ios'] as const)(
