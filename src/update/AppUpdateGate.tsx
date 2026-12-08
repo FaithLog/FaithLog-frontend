@@ -32,12 +32,15 @@ export function AppUpdateGate({
   const [openingStore, setOpeningStore] = useState(false);
   const [storeError, setStoreError] = useState<string | null>(null);
   const updateRequiredRef = useRef(false);
+  const firstCheckRef = useRef(true);
   const coordinatorRef = useRef<ReturnType<typeof createForegroundUpdateCoordinator<UpdateRequirement>> | null>(null);
   const openerRef = useRef<ReturnType<typeof createStoreUrlOpener> | null>(null);
 
-  coordinatorRef.current ??= createForegroundUpdateCoordinator(() => checkForUpdate({
-    bypassCache: updateRequiredRef.current,
-  }));
+  coordinatorRef.current ??= createForegroundUpdateCoordinator(() => {
+    const bypassCache = firstCheckRef.current || updateRequiredRef.current;
+    firstCheckRef.current = false;
+    return checkForUpdate({bypassCache});
+  });
   openerRef.current ??= createStoreUrlOpener(Linking);
 
   useEffect(() => {
