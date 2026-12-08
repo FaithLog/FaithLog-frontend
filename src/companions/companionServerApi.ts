@@ -304,9 +304,10 @@ export function createCompanionServerApi(campusId:number,getToken:()=>Promise<st
      v=>{const r=object(v);const design=designId(r.designId);
        const ownedQuantity=integer(r.ownedQuantity);
        const sellableQuantity=integer(r.sellableQuantity);
-       if(design!==selected||sellableQuantity>Math.max(0,ownedQuantity-1))
+       const shardExchangeableQuantity=r.shardExchangeableQuantity===undefined?sellableQuantity:integer(r.shardExchangeableQuantity);
+        if(design!==selected||sellableQuantity>Math.max(0,ownedQuantity-1)||shardExchangeableQuantity>sellableQuantity)
          throw new Error('Invalid sale availability');
-       return{designId:design,ownedQuantity,sellableQuantity} satisfies CompanionSaleAvailability;
+       return{designId:design,ownedQuantity,sellableQuantity,shardExchangeableQuantity} satisfies CompanionSaleAvailability;
      }),
   // Home renders at most five animals; never fetch the owner's full duplicate inventory.
   instances:()=>request('/api/v1/companions/me/instances/garden',v=>array(v).map(parseCompanionInstance)),

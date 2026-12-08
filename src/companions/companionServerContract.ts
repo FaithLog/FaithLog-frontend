@@ -23,7 +23,7 @@ export type CompanionInstance = {
  growthXp:number;totalEarnedXp:number;careDays:number;stats:CompanionStats;
  lastCaredAt:string;version:number;nextEvolution:CompanionEvolution|null;canEvolve:boolean;dormant?:boolean;affectionPeak?:number;nickname?:string|null;
 };
-export type CompanionSaleAvailability = {designId:BibleFriendDesignId;ownedQuantity:number;sellableQuantity:number};
+export type CompanionSaleAvailability = {designId:BibleFriendDesignId;ownedQuantity:number;sellableQuantity:number;shardExchangeableQuantity?:number};
 export type CompanionCareGift = {
  milestone: number;
  shards: number;
