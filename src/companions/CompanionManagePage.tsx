@@ -70,7 +70,7 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
       }})
       .finally(()=>{if(!cancelled)setInstanceLoading(false);});
     return()=>{cancelled=true;};
-  },[selected,instancePage,server,instancesByDesign]);
+  },[selected,instancePage,server,instancesByDesign, state.inventory]);
   const placedSlots=companionGardenSlots(state);
   const saleLock = useRef(false);
   const design = BIBLE_FRIEND_DESIGN_CATALOG.find(d => d.id === selected);
@@ -78,9 +78,10 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
   const [saleInfo,setSaleInfo]=useState<CompanionSaleAvailability|null>(null);
   const [saleLoading,setSaleLoading]=useState(false);
   const [saleError,setSaleError]=useState('');
+  const [saleRetry,setSaleRetry]=useState(0);
   useEffect(()=>{
     let active=true;
-    setSaleInfo(null);setSaleError('');
+    setSaleInfo(null);setSaleError('');setSaleLoading(false);
     if(!selected||!server)return;
     if(!saleAvailability){
       setSaleError('현재 서버에서는 안전한 판매 수량을 확인할 수 없어요.');
@@ -102,11 +103,12 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
       }})
       .finally(()=>{if(active)setSaleLoading(false);});
     return()=>{active=false;};
-  },[selected,count,server,saleAvailability,serverSnapshot?.garden.version]);
-  const maxSellable=server?(saleInfo?.ownedQuantity===count?saleInfo.sellableQuantity:0):Math.max(0,count-1);
+  },[selected,count,server,saleAvailability,serverSnapshot?.garden.version,saleRetry]);
+  const maxSellable=server?(saleInfo?.designId===selected&&saleInfo.ownedQuantity===count?saleInfo.sellableQuantity:0):Math.max(0,count-1);
+  const maxExchangeable=server?Math.min(maxSellable,saleInfo?.shardExchangeableQuantity??maxSellable):maxSellable;
   const quoteCandidate=selected?getSellQuote(state,selected,quantity,serverSnapshot?.prices??DEMO_SELL_PRICES):null;
   const shardAward=design?{COMMON:1,UNCOMMON:2,RARE:4,EPIC:8,UNIQUE:16,LEGENDARY:16,MIRACLE:0}[design.rarity]:0;
-  const quote=quoteCandidate&&quantity<=maxSellable&&!saleLoading&&!saleError?quoteCandidate:null;
+  const quote=quoteCandidate&&quantity<=maxSellable&&!saleLoading&&!saleError&&!busy?quoteCandidate:null;
   const canSelectIndividual=Boolean(server&&instancesByDesign&&!instanceUnsupported);
   const catalogEntries = useMemo(() => BIBLE_FRIEND_DESIGN_CATALOG.filter(d =>
     !server || catalog?.includes(d.id) || (state.inventory[d.id] ?? 0) > 0,
@@ -211,14 +213,15 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
         </View>:null}
       </View>:null}
       <Text style={s.name}>중복 친구 정리</Text>
-      <Text style={s.caption}>마지막 한 마리를 남기고, 성장했거나 정원에 배치된 동물은 판매하지 않아요.</Text>
+      <Text style={s.caption}>마지막 한 마리와 배치 중인 동물은 보호해요. 배치되지 않은 동물 중 낮은 레벨, 낮은 XP 순서로 판매해요.</Text>
       {server?<Text style={s.caption}>
         {saleLoading?'판매 가능 수량 확인 중…':saleError||`실제 판매 가능 ${maxSellable}마리 · 보유 ${count}마리`}
       </Text>:null}
+      {server&&saleError?<Button size="compact" variant="secondary" accessibilityLabel="판매 가능 수량 다시 확인" disabled={saleLoading||busy} onPress={()=>setSaleRetry(n=>n+1)}>다시 확인</Button>:null}
       {shardBalance!==null&&shardBalance!==undefined&&design.rarity!=='MIRACLE'&&exchangeShard?
         <View style={s.row}>
           <FarmHudIcon name="growth-shard" size={24}/>
-          <Button size="compact" variant="secondary" accessibilityLabel="중복 동물 성장 조각 교환" disabled={busy||maxSellable<1||saleLoading}
+          <Button size="compact" variant="secondary" accessibilityLabel="중복 동물 성장 조각 교환" disabled={busy||maxExchangeable<1||saleLoading||!!saleError}
             onPress={()=>setExchangeOpen(true)}>조각 {shardAward}개로 교환 ({shardBalance}개 보유)</Button>
         </View>:null}
       {careError?<Text style={s.caption} accessibilityRole="alert">{careError}</Text>:null}
@@ -296,19 +299,19 @@ export function CompanionManagePage({onRevealDetails = () => {}}: {onRevealDetai
       dangerSummary="교환한 동물은 되돌릴 수 없어요." confirmLabel="교환하기"
       onCancel={()=>setExchangeOpen(false)}
       onConfirm={async()=>{
-        if(!selected||!exchangeShard)return;
+        if(!selected||!exchangeShard||maxExchangeable<1||saleLoading||saleError)return;
         const awarded=await exchangeShard(selected);
         if(awarded===null)return;
         setExchangeOpen(false);
         setMessage(`성장 조각 ${awarded}개를 받았어요.`);
       }}/>
     <DangerConfirmSheet visible={confirming && Boolean(design)} title="중복 친구를 판매할까요?" message={`${design?.name ?? ''} ${quantity}마리를 판매하고 ${server ? '포인트' : '체험 포인트'} ${quote?.points ?? 0}P를 받아요.`}
-      dangerSummary="판매한 수량은 되돌릴 수 없어요. 마지막 한 마리는 유지돼요." confirmLabel="판매하기" onCancel={() => setConfirming(false)}
+      dangerSummary="판매한 동물은 되돌릴 수 없어요. 낮은 레벨·XP 순으로 판매하고 마지막 한 마리와 배치 중인 동물은 보호해요." confirmLabel="판매하기" onCancel={() => setConfirming(false)}
       onConfirm={async () => {
         if (saleLock.current || !selected || !quote) return;
         saleLock.current = true;
         const action={type:'sell' as const,designId:selected,quantity,transactionId:nextTransactionId('sale')};
-        if(server){if(!await perform!(action)){saleLock.current=false;return;}}else dispatch(action);
+        if(server){if(!await perform!(action)){saleLock.current=false;setConfirming(false);setSaleRetry(n=>n+1);setMessage('판매 결과를 확인하지 못했어요. 보유 목록을 새로 확인해 주세요.');return;}}else dispatch(action);
         setMessage(`${quantity}마리 판매 · ${quote.points}P를 받았어요${server ? '' : ' (체험)'}`); setConfirming(false); setQuantity(1); setPage(0);
       }} />
   </View>;
