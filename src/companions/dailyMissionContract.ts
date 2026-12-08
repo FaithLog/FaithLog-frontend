@@ -13,7 +13,7 @@ export function parseDailyMissionSnapshot(value: unknown): DailyMissionSnapshot 
   if (typeof result.recordDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(result.recordDate) || !Number.isFinite(Date.parse(result.recordDate)) || typeof result.serverNow !== 'string' || !Number.isFinite(Date.parse(result.serverNow)) || !Number.isSafeInteger(result.totalAwardedPoints) || result.totalAwardedPoints < 0 || !Array.isArray(result.missions) || result.missions.length !== 3) throw new Error('Invalid daily missions');
   const seen = new Set<string>();
   for (const item of result.missions) {
-    if (!item || !Object.values(DAILY_MISSION_SERVER_IDS).includes(item.mission) || seen.has(item.mission) || !['INCOMPLETE','READY','CLAIMED'].includes(item.status) || item.points !== 30) throw new Error('Invalid daily mission item');
+    if (!item || !Object.values(DAILY_MISSION_SERVER_IDS).includes(item.mission) || seen.has(item.mission) || !['INCOMPLETE','READY','CLAIMED'].includes(item.status) || !Number.isSafeInteger(item.points) || item.points <= 0) throw new Error('Invalid daily mission item');
     seen.add(item.mission);
   }
   return result;

@@ -16,7 +16,7 @@ jobs:
           - backend_ref: 5614580bb8f70a3005f6dd53976f4568ded2462f
             previous_week: 'false'
             test_args: ''
-          - backend_ref: 2ecdc6a3fa6fe32b88d4fac1fefe917393d9eec6
+          - backend_ref: 72b9601f5c3050bb4deab39ce9348a55da271ad2
             previous_week: 'true'
             test_args: '-t claims.previous-week.final.submission'
     timeout-minutes: 20
