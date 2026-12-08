@@ -80,6 +80,52 @@ describe('server companion state ownership',()=>{
   await act(async()=>current.refresh());
   expect(current.error).toBe('');
  });
+ it('unequips exact duplicate instances even when an unrelated snapshot request fails', async()=>{
+  const s=snapshot();
+  const first='00000000-0000-4000-8000-000000000001';
+  const second='00000000-0000-4000-8000-000000000002';
+  s.garden={version:4,backgroundId:null,placements:[
+   {slot:1,designId:'david-lamb:base',instanceId:first,x:0.5,y:0.5},
+   {slot:2,designId:'david-lamb:base',instanceId:second,x:0.5,y:0.5},
+  ]};
+  const api=apiFor(s);
+  api.load=vi.fn(async onCollection=>{onCollection?.(s);throw new Error('catalog unavailable');});
+  api.garden=vi.fn(async g=>({...g,version:g.version+1}));
+  await mount(api);
+  expect(current.serverSnapshot).toBeNull();
+  expect(current.error).not.toBe('');
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:first})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenCalledWith({version:4,backgroundId:null,placements:[
+   {slot:1,designId:'david-lamb:base',instanceId:second,x:0.5,y:0.5},
+  ]});
+  expect(current.state.equipped).toEqual(['david-lamb:base']);
+  expect(current.state.inventory).toEqual(s.inventory);
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:second})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenLastCalledWith({version:5,backgroundId:null,placements:[]});
+  expect(current.state.equipped).toEqual([]);
+  expect(current.state.inventory).toEqual(s.inventory);
+  expect(current.gardenSaving).toBe(false);
+ });
+ it('requires a new garden read after a failed removal save',async()=>{
+  const s=snapshot();
+  const id='00000000-0000-4000-8000-000000000001';
+  s.garden={version:3,backgroundId:null,placements:[{slot:1,designId:'david-lamb:base',instanceId:id,x:0.5,y:0.5}]};
+  const api=apiFor(s);
+  api.garden=vi.fn(async()=>{throw new Error('offline');});
+  await mount(api);
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:id})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(current.state.equipped).toEqual(['david-lamb:base']);
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:id})).toBe(false);});
+  expect(api.garden).toHaveBeenCalledTimes(1);
+  await act(async()=>current.refresh());
+  api.garden=vi.fn(async g=>({...g,version:g.version+1}));
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:id})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(current.state.equipped).toEqual([]);
+ });
  it('applies a confirmed mission response without reloading garden, catalog or inventory',async()=>{
   const s=snapshot(7);const api=apiFor(s);await mount(api);
   api.claim=vi.fn(async()=>({balance:37,daily:{...s.daily,missions:s.daily.missions.map(m=>m.mission==='PRAYER'?{...m,status:'CLAIMED' as const}:m)}}));
