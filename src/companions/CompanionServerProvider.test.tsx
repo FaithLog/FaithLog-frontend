@@ -24,6 +24,7 @@ vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete:
 
 import {CompanionProvider,isCompanionPreviewEnabled,useCompanions} from './CompanionProvider';
 import {CompanionManagePage} from './CompanionManagePage';
+import {CompanionMissionsPage} from './CompanionMissionsPage';
 import type {CompanionServerApi,ServerSnapshot,CompanionInstance} from './companionServerContract';
 import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
 (globalThis as typeof globalThis&{IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
@@ -35,6 +36,40 @@ async function mount(api:CompanionServerApi,key='account'){await act(async()=>{t
 beforeEach(()=>vi.useFakeTimers());
 afterEach(async()=>{if(tree)await act(async()=>tree!.unmount());tree=undefined;vi.useRealTimers();vi.restoreAllMocks();});
 describe('server companion state ownership',()=>{
+ it('shows previous-week mission dates, opens that week and credits confirmed rewards once',async()=>{
+  const s=snapshot();
+  const period={periodStart:'2026-11-30',periodEnd:'2026-12-06',availableAt:'2026-12-06T15:00:00Z',expiresAt:'2026-12-13T15:00:00Z'};
+  s.periods.missions=[
+   {...period,mission:'WEEKLY_SUBMISSION',points:200,status:'INCOMPLETE'},
+   {...period,mission:'WEEKLY_NO_PENALTY',points:300,status:'INCOMPLETE'},
+  ];
+  const api=apiFor(s);
+  const activity=vi.fn();
+  api.claim=vi.fn(async id=>{
+   const code=id==='submission'?'WEEKLY_SUBMISSION':'WEEKLY_NO_PENALTY';
+   const item=s.periods.missions.find(m=>m.mission===code)!;
+   if(item.status==='INCOMPLETE')throw new Error('not ready');
+   if(item.status==='READY'){s.balance+=item.points;s.periods={...s.periods,balance:s.balance,missions:s.periods.missions.map(m=>m.mission===code?{...m,status:'CLAIMED'}:m)};}
+   return {balance:s.balance,periods:s.periods};
+  });
+  await act(async()=>{tree=create(<CompanionProvider api={api}><Probe/><CompanionMissionsPage onActivity={activity}/></CompanionProvider>);});
+  const button=(label:string)=>tree!.root.findAllByType('Button' as React.ElementType).find(n=>n.props.accessibilityLabel===label)!;
+  await act(async()=>button('주간 미션 보기').props.onPress());
+  expect(JSON.stringify(tree!.toJSON())).toContain('2026-11-30');
+  await act(async()=>button('전주 경건 체크 제출 하러 가기').props.onPress());
+  expect(activity).toHaveBeenCalledWith('devotion','2026-11-30');
+  expect(button('전주 벌금 없음 보상 받기').props.disabled).toBe(true);
+  s.periods={...s.periods,missions:s.periods.missions.map(m=>({...m,status:'READY'}))};
+  await act(async()=>current.refresh());
+  await act(async()=>button('완료한 미션 보상 모두 받기').props.onPress());
+  expect(current.state.points).toBe(1500);
+  expect(button('전주 경건 체크 제출 수령 완료').props.disabled).toBe(true);
+  expect(button('전주 벌금 없음 수령 완료').props.disabled).toBe(true);
+  expect(api.claim).toHaveBeenCalledTimes(2);
+  await act(async()=>current.refresh());
+  expect(current.state.points).toBe(1500);
+  expect(button('완료한 미션 보상 모두 받기').props.disabled).toBe(true);
+ });
  it('uses wallet balance without adding campus reward totals or demo inventory',async()=>{await mount(apiFor(snapshot(7)));expect(current.state.points).toBe(7);expect(current.state.inventory).toEqual({'david-lamb:base':2});expect(current.state.equipped).toEqual([]);expect(current.state.backgroundId).toBe('default');});
  it('never credits a failed reward locally and recovers only from a fresh server snapshot',async()=>{const s=snapshot(7);const api=apiFor(s);api.claim=vi.fn(async()=>{throw new Error('offline');});await mount(api);await act(async()=>{expect(await current.perform!({type:'claim',missionId:'prayer',periodKey:'server',status:'ready'})).toBe(false);});expect(current.state.points).toBe(7);expect(current.daily.error).not.toBe('');s.balance=37;await act(async()=>current.refresh());expect(current.state.points).toBe(37);expect(current.daily.error).toBe('');});
  it('applies selections immediately and batches changes after the last tap without reloading', async()=>{

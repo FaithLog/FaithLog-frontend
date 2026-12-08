@@ -9,6 +9,16 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend_ref: 5614580bb8f70a3005f6dd53976f4568ded2462f
+            previous_week: 'false'
+            test_args: ''
+          - backend_ref: 72b9601f5c3050bb4deab39ce9348a55da271ad2
+            previous_week: 'true'
+            test_args: '-t claims.previous-week.final.submission'
     timeout-minutes: 20
     services:
       postgres:
@@ -40,12 +50,13 @@ jobs:
       FIREBASE_CONFIG_PATH: ''
       FIREBASE_CONFIG_JSON: ''
       FAITHLOG_QA_URL: http://127.0.0.1:8080
+      FAITHLOG_QA_PREVIOUS_WEEK: ${{ matrix.previous_week }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: FaithLog/FaithLog-backend
-          ref: 5614580bb8f70a3005f6dd53976f4568ded2462f
+          ref: ${{ matrix.backend_ref }}
           path: backend-qa
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
@@ -75,7 +86,7 @@ jobs:
       - name: Seed disposable QA fixtures
         run: python3 scripts/seed-companion-qa.py
       - name: Real frontend HTTP and page integration
-        run: npm test -- src/companions/companionLiveApi.test.tsx
+        run: npm test -- src/companions/companionLiveApi.test.tsx ${{ matrix.test_args }}
       - name: Stop backend
         if: always()
         run: if test -f /tmp/backend-qa.pid; then kill "$(cat /tmp/backend-qa.pid)" || true; fi

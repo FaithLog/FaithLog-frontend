@@ -20,7 +20,7 @@ export const MISSIONS: readonly MissionDefinition[] = [
   {id: 'quiet-time', period: 'daily', label: '큐티', points: 50, destination: 'calendar'},
   {id: 'prayer', period: 'daily', label: '기도', points: 50, destination: 'calendar'},
   {id: 'bible', period: 'daily', label: '말씀 읽기', points: 100, destination: 'calendar'},
-  {id: 'submission', period: 'weekly', label: '경건 체크 제출', points: 200, destination: 'devotion'},
+  {id: 'submission', period: 'weekly', label: '전주 경건 체크 제출', points: 200, destination: 'devotion'},
   {id: 'vote', period: 'weekly', label: '투표 참여', points: 100, destination: 'polls'},
   {id: 'weekly-no-penalty', period: 'weekly', label: '전주 벌금 없음', points: 300, destination: null},
   {id: 'weekly-prayer-topic', period: 'weekly', label: '기도제목 작성', points: 100, destination: 'prayers'},

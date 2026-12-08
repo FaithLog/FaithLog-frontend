@@ -44,6 +44,44 @@ afterEach(async()=>{if(tree)await act(async()=>tree!.unmount());tree=undefined;v
 beforeAll(()=>{if(baseUrl){vi.stubEnv('EXPO_PUBLIC_API_BASE_URL',baseUrl);vi.stubEnv('EXPO_PUBLIC_APP_ENV','local');vi.stubEnv('EXPO_PUBLIC_MOCK_MODE','false');}});
 afterAll(()=>vi.unstubAllEnvs());
 describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP adapter',()=>{
+ it.skipIf(process.env.FAITHLOG_QA_PREVIOUS_WEEK !== 'true')('claims previous-week final submission and no penalty through actual HTTP and mission UI',async()=>{
+  const token=await login(0);const f=fixtures[0]!;const api=createCompanionServerApi(f.campus,async()=>token,memory());
+  const initial=await api.load();
+  const submission=()=>api.load().then(s=>s.periods.missions.find(m=>m.mission==='WEEKLY_SUBMISSION')!);
+  const target=await submission();
+  expect(target).toMatchObject({points:200,status:'INCOMPLETE'});
+  const current=initial.periods.missions.find(m=>m.mission==='WEEKLY_VOTE')!.periodStart;
+  const previous=target.periodStart;
+  expect((Date.parse(current)-Date.parse(previous))/86400000).toBe(7);
+  expect(initial.periods.missions.find(m=>m.mission==='WEEKLY_NO_PENALTY')).toMatchObject({periodStart:previous,points:300,status:'INCOMPLETE'});
+  const save=(monday:string,submit:boolean)=>saveWeeklyDevotion(token,f.campus,monday,{submit,saturdayLateMinutes:0,dailyChecks:Array.from({length:5},(_,i)=>({recordDate:new Date(Date.parse(monday)+i*86400000).toISOString().slice(0,10),quietTimeChecked:true,prayerChecked:true,bibleReadingChecked:true}))});
+  await save(current,true);
+  expect((await submission()).status).toBe('INCOMPLETE');
+  await save(previous,false);
+  expect((await submission()).status).toBe('INCOMPLETE');
+  await expect(api.claim('submission')).rejects.toMatchObject({detail:{status:409}});
+  await save(previous,true);
+  expect((await submission()).status).toBe('READY');
+  const activity=vi.fn();
+  await act(async()=>{tree=create(<CompanionProvider api={api}><CompanionPages initialPage="missions" onBack={()=>{}} onActivity={activity}/></CompanionProvider>);});
+  await ready(()=>expect(button('출석 보상 받기')?.props.disabled).toBe(false));
+  await press('주간 미션 보기');
+  await ready(()=>expect(button('전주 경건 체크 제출 보상 받기')?.props.disabled).toBe(false));
+  await press('완료한 미션 보상 모두 받기');
+  await ready(()=>expect(button('전주 벌금 없음 수령 완료')?.props.disabled).toBe(true));
+  expect(button('전주 경건 체크 제출 수령 완료')?.props.disabled).toBe(true);
+  expect((await api.load()).balance).toBe(initial.balance+500);
+  await api.claim('submission');await api.claim('weekly-no-penalty');
+  expect((await api.load()).balance).toBe(initial.balance+500);
+  await act(async()=>tree!.unmount());tree=undefined;
+  const fresh=createCompanionServerApi(f.campus,async()=>token,memory());
+  await act(async()=>{tree=create(<CompanionProvider api={fresh}><CompanionPages initialPage="missions" onBack={()=>{}} onActivity={()=>{}}/></CompanionProvider>);});
+  await ready(()=>expect(button('출석 보상 받기')?.props.disabled).toBe(false));
+  await press('주간 미션 보기');
+  await ready(()=>expect(button('전주 경건 체크 제출 수령 완료')?.props.disabled).toBe(true));
+  expect(button('전주 벌금 없음 수령 완료')?.props.disabled).toBe(true);
+ },120_000);
+
  it('persists care reminder opt-in and isolates accounts', async () => {
   const token = await login(0);
   const owner = createCompanionServerApi(fixtures[0]!.campus, async () => token, memory());
