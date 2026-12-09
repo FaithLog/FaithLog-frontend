@@ -69,7 +69,7 @@ while day <= last:
 # Dedicated V54 sale fixture: all four copies have grown; lowest unplaced XP must sell first.
 sale = fixtures[7]
 sql(f"INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) VALUES({sale['user']},'david-lamb:base',4,now())")
-sql(f"WITH ranked AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM companion_instances WHERE user_id={sale['user']}) UPDATE companion_instances ci SET level=CASE WHEN ranked.n=4 THEN 2 ELSE 1 END,growth_xp=ranked.n*50,total_earned_xp=ranked.n*50 FROM ranked WHERE ci.id=ranked.id")
+sql(f"WITH ranked AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM companion_instances WHERE user_id={sale['user']}) UPDATE companion_instances ci SET level=CASE WHEN ranked.n=4 THEN 2 ELSE 1 END,growth_xp=CASE WHEN ranked.n=4 THEN 300 ELSE ranked.n*50 END,total_earned_xp=CASE WHEN ranked.n=4 THEN 300 ELSE ranked.n*50 END FROM ranked WHERE ci.id=ranked.id")
 with open(os.environ['GITHUB_ENV'], 'a') as output:
     output.write('FAITHLOG_QA_FIXTURES=' + json.dumps(fixtures, separators=(',', ':')) + '\n')
 print('Seeded eight isolated QA accounts')
