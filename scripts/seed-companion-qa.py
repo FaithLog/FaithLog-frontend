@@ -13,7 +13,7 @@ def sql(statement):
 
 sql('CREATE EXTENSION IF NOT EXISTS pgcrypto')
 fixtures = []
-for index in range(6):
+for index in range(8):
     email = f'companion-qa-{index}@example.test'
     user = int(sql(f"INSERT INTO users(name,email,password_hash,role,is_active,token_version,created_at,updated_at) VALUES('QA','{email}',crypt('test-only-password',gen_salt('bf',10)),'USER',true,0,now(),now()) RETURNING id"))
     campus = int(sql(f"INSERT INTO campuses(name,invite_code,is_active,created_at,updated_at) VALUES('QA','companion-qa-{index}',true,now(),now()) RETURNING id"))
@@ -66,6 +66,10 @@ while day <= last:
     end = day + dt.timedelta(days=6)
     sql(f"INSERT INTO weekly_devotion_records(campus_id,user_id,week_start_date,week_end_date,quiet_time_count,prayer_count,bible_reading_count,saturday_late_minutes,submitted_at,created_at,updated_at) VALUES({second['campus']},{second['user']},'{day}','{end}',5,5,5,0,now()-interval '1 minute',now(),now())")
     day += dt.timedelta(days=7)
+# Dedicated V54 sale fixture: all four copies have grown; lowest unplaced XP must sell first.
+sale = fixtures[7]
+sql(f"INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) VALUES({sale['user']},'david-lamb:base',4,now())")
+sql(f"WITH ranked AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM companion_instances WHERE user_id={sale['user']}) UPDATE companion_instances ci SET level=CASE WHEN ranked.n=4 THEN 2 ELSE 1 END,growth_xp=ranked.n*50,total_earned_xp=ranked.n*50 FROM ranked WHERE ci.id=ranked.id")
 with open(os.environ['GITHUB_ENV'], 'a') as output:
     output.write('FAITHLOG_QA_FIXTURES=' + json.dumps(fixtures, separators=(',', ':')) + '\n')
-print('Seeded four isolated QA accounts')
+print('Seeded eight isolated QA accounts')
