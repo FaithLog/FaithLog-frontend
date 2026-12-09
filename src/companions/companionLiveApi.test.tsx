@@ -25,7 +25,8 @@ vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete:
 const auth=vi.hoisted(()=>({token:''}));
 vi.mock('../api/tokenStorage',()=>({getAuthSessionGeneration:()=>1,getStoredAuthSession:async()=>({generation:1,accessToken:auth.token,refreshToken:null}),isAccessTokenOwnedByAuthSession:async()=>true,isAuthSessionRequestAllowed:()=>true,isAuthSessionGenerationCurrent:()=>true,saveTokens:vi.fn()}));
 import {createCompanionServerApi} from './companionServerApi';
-import {CompanionProvider} from './CompanionProvider';
+import {CompanionProvider, useCompanions} from './CompanionProvider';
+import {loadServerUpdateRequirement} from '../update/serverUpdateConfig';
 vi.mock('./CompanionGarden', () => ({CompanionGarden: () => null}));
 import {CompanionPages} from './CompanionPages';
 import {saveDevotionDailyCheck,saveWeeklyDevotion} from '../api/client';
@@ -44,8 +45,8 @@ afterEach(async()=>{if(tree)await act(async()=>tree!.unmount());tree=undefined;v
 beforeAll(()=>{if(baseUrl){vi.stubEnv('EXPO_PUBLIC_API_BASE_URL',baseUrl);vi.stubEnv('EXPO_PUBLIC_APP_ENV','local');vi.stubEnv('EXPO_PUBLIC_MOCK_MODE','false');}});
 afterAll(()=>vi.unstubAllEnvs());
 describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP adapter',()=>{
- it.skipIf(process.env.FAITHLOG_QA_PREVIOUS_WEEK !== 'true')('claims previous-week final submission and no penalty through actual HTTP and mission UI',async()=>{
-  const token=await login(0);const f=fixtures[0]!;const api=createCompanionServerApi(f.campus,async()=>token,memory());
+ it('claims previous-week final submission and no penalty through actual HTTP and mission UI',async()=>{
+  const token=await login(6);const f=fixtures[6]!;const api=createCompanionServerApi(f.campus,async()=>token,memory());
   const initial=await api.load();
   const submission=()=>api.load().then(s=>s.periods.missions.find(m=>m.mission==='WEEKLY_SUBMISSION')!);
   const target=await submission();
@@ -82,6 +83,46 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   expect(button('전주 벌금 없음 수령 완료')?.props.disabled).toBe(true);
  },120_000);
 
+ it('loads the real anonymous server version policy and checks both platform boundaries',async()=>{
+  await expect(loadServerUpdateRequirement('android','99')).resolves.toMatchObject({required:true});
+  await expect(loadServerUpdateRequirement('android','100')).resolves.toEqual({required:false});
+  await expect(loadServerUpdateRequirement('ios','49')).resolves.toMatchObject({required:true});
+  await expect(loadServerUpdateRequirement('ios','50')).resolves.toEqual({required:false});
+ });
+ it('places and removes pets despite mission HTTP failure and sells the lowest grown unplaced copies',async()=>{
+  const token=await login(7);const f=fixtures[7]!;const api=createCompanionServerApi(f.campus,async()=>token,memory());
+  const initial=await api.load();
+  const owned=(await api.instancesByDesign!('david-lamb:base',0)).sort((a,b)=>a.level-b.level||a.growthXp-b.growthXp);
+  expect(owned.map(p=>[p.level,p.growthXp])).toEqual([[1,50],[1,100],[1,150],[2,200]]);
+  const protectedPet=owned[0]!;
+  const actualFetch=globalThis.fetch;
+  const failed=vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{
+   if(new URL(String(input)).pathname.endsWith('/missions/me'))throw new TypeError('test mission outage');
+   return actualFetch(input,init);
+  });
+  let provider!:ReturnType<typeof useCompanions>;
+  function Probe(){provider=useCompanions();return null;}
+  await act(async()=>{tree=create(<CompanionProvider api={api}><Probe/></CompanionProvider>);});
+  await ready(()=>expect(provider.error).not.toBe(''));
+  expect(provider.serverSnapshot).toBeNull();
+  await act(async()=>{expect(await provider.perform!({type:'equip-instance',designId:protectedPet.designId,instanceId:protectedPet.instanceId})).toBe(true);});
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,850));});
+  await ready(()=>expect(provider.gardenSaving).toBe(false));
+  failed.mockRestore();
+  expect((await api.load()).garden.placements.map(p=>p.instanceId)).toEqual([protectedPet.instanceId]);
+  await act(async()=>{tree!.unmount();});tree=undefined;
+  expect(await api.saleAvailability!('david-lamb:base')).toMatchObject({ownedQuantity:4,sellableQuantity:3,shardExchangeableQuantity:0});
+  const sale=await api.sell('david-lamb:base',2);
+  expect(sale.balance).toBe(initial.balance+2*initial.prices.COMMON);
+  const remaining=await api.instancesByDesign!('david-lamb:base',0);
+  expect(remaining.map(p=>p.instanceId).sort()).toEqual([protectedPet.instanceId,owned[3]!.instanceId].sort());
+  const placed=(await api.load()).garden;
+  expect(placed.placements.map(p=>p.instanceId)).toEqual([protectedPet.instanceId]);
+  await api.garden({...placed,placements:[]});
+  expect((await api.load()).garden.placements).toEqual([]);
+  expect(await api.instancesByDesign!('david-lamb:base',0)).toHaveLength(2);
+ },120_000);
+
  it('persists care reminder opt-in and isolates accounts', async () => {
   const token = await login(0);
   const owner = createCompanionServerApi(fixtures[0]!.campus, async () => token, memory());
@@ -112,23 +153,23 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   let s = await api.load();
   snapshotSpy.mockRestore();
   expect(inventoryStartedBeforeGardenResponse).toBe(true);
-  expect(s.balance).toBe(1000);expect(s.inventory['david-lamb:base']).toBe(3);expect(s.catalog).toHaveLength(131);expect(s.prices.COMMON).toBe(10);expect(s.prices.MIRACLE).toBe(1000000);expect(s.pool?.poolVersion).toBe('standard-v2');expect(s.pool!.entries.find(e=>e.designId==='jesus:miracle')!.weight/s.pool!.totalWeight).toBe(0.0001);
+  expect(s.balance).toBe(1000);expect(s.inventory['david-lamb:base']).toBe(3);expect(s.catalog).toHaveLength(134);expect(s.prices.COMMON).toBe(10);expect(s.prices.MIRACLE).toBe(1000000);expect(['standard-v4','winter-2026-v2']).toContain(s.pool?.poolVersion);expect(s.pool!.entries.find(e=>e.designId==='jesus:miracle')!.weight/s.pool!.totalWeight).toBe(0.0001);
   const stale=s.garden;
   await api.garden({version:stale.version,backgroundId:'meadow',placements:[{slot:1,designId:'david-lamb:base',x:.2,y:.8}]});
   await expect(api.garden({...stale,placements:[]})).rejects.toMatchObject({detail:{status:409}});
   s=await api.load();expect(s.garden.placements[0]).toMatchObject({x:.2,y:.8});
   await api.sell('david-lamb:base',2);s=await api.load();expect(s.balance).toBe(1020);expect(s.inventory['david-lamb:base']).toBe(1);
   await expect(api.sell('david-lamb:base',1)).rejects.toMatchObject({detail:{status:409}});expect(await storage.get()).toBeNull();
-  await api.claim('attendance');await api.claim('attendance');s=await api.load();expect(s.balance).toBe(1030);
+  await api.claim('attendance');await api.claim('attendance');s=await api.load();expect(s.balance).toBe(1070);
   await expect(api.claim('prayer')).rejects.toMatchObject({detail:{status:409}});
   const today=s.daily.recordDate;await saveDevotionDailyCheck(token,f.campus,today,{quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false});
-  await api.claim('prayer');await api.claim('prayer');s=await api.load();expect(s.balance).toBe(1060);
-  expect(s.periods.missions.find(m=>m.mission==='WEEKLY_NO_PENALTY')?.points).toBe(100);
-  expect(s.periods.missions.find(m=>m.mission==='WEEKLY_PRAYER_TOPIC')).toMatchObject({points:50,status:'INCOMPLETE'});
+  await api.claim('prayer');await api.claim('prayer');s=await api.load();expect(s.balance).toBe(1120);
+  expect(s.periods.missions.find(m=>m.mission==='WEEKLY_NO_PENALTY')?.points).toBe(300);
+  expect(s.periods.missions.find(m=>m.mission==='WEEKLY_PRAYER_TOPIC')).toMatchObject({points:100,status:'INCOMPLETE'});
   const monday=s.periods.missions.find(m=>m.mission==='WEEKLY_SUBMISSION')!.periodStart;
-  await saveWeeklyDevotion(token,f.campus,monday,{submit:true,saturdayLateMinutes:0,dailyChecks:[{recordDate:today,quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false}]});
+  await saveWeeklyDevotion(token,f.campus,monday,{submit:true,saturdayLateMinutes:0,dailyChecks:[{recordDate:monday,quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false}]});
   const snacksBefore = (await api.gardenRewards!.load()).supplies.snacks;
-  await api.claim('submission');s=await api.load();expect(s.balance).toBe(1180);
+  await api.claim('submission');s=await api.load();expect(s.balance).toBe(1320);
   await api.claim('submission');
   expect((await api.gardenRewards!.load()).supplies.snacks).toBe(snacksBefore + 1);
   const initialQuantity=Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0);const initialHistory=s.history.length;
@@ -136,8 +177,8 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{const url=String(input);if(!url.startsWith(baseUrl!))throw new Error('Non-QA network blocked');const response=await actualFetch(input,init);if(url.endsWith('/companions/me/draws')&&init?.method==='POST'){keys.push(new Headers(init.headers).get('Idempotency-Key')!);if(drop){drop=false;throw new TypeError('test-only lost response after commit');}}return response;});
   await expect(api.draw(1)).rejects.toBeDefined();expect(await storage.get()).not.toBeNull();
   const reloaded=createCompanionServerApi(f.campus,async()=>token,storage);s=await reloaded.load();
-  expect(s.balance).toBe(1080);expect(Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0)).toBe(initialQuantity+1);expect(s.history).toHaveLength(initialHistory+1);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);expect(await storage.get()).toBeNull();
-  const result=await reloaded.draw(10);expect(result.designIds).toHaveLength(10);s=await reloaded.load();expect(s.balance).toBe(80);expect(s.history).toHaveLength(initialHistory+2);
+  expect(s.balance).toBe(1220);expect(Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0)).toBe(initialQuantity+1);expect(s.history).toHaveLength(initialHistory+1);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);expect(await storage.get()).toBeNull();
+  const result=await reloaded.draw(10);expect(result.designIds).toHaveLength(10);s=await reloaded.load();expect(s.balance).toBe(220);expect(s.history).toHaveLength(initialHistory+2);
  },120_000);
  it('renders actual server missions, persists a claimed monthly reward after remount and isolates accounts',async()=>{
   const token=await login(1);const f=fixtures[1]!;const storage=memory();const api=createCompanionServerApi(f.campus,async()=>token,storage);
