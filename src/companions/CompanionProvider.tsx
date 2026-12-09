@@ -268,7 +268,7 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
   current.current = next;
   setState(next);
  }, []);
- const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);if(!api.loadMissions)setMissionError('');const balanceVersion=missionBalanceVersion.current;try{const loaded=await api.load(updateCollection,points=>{if(balanceVersion===missionBalanceVersion.current)updateBalance(points);},api.loadMissions ? undefined : updateMissions,updateDrawPool,updateCatalog);apply(balanceVersion===missionBalanceVersion.current?loaded:{...loaded,balance:current.current.points});await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current)setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCatalog,updateCollection,updateDrawPool,updateMissions]);
+ const refresh=useCallback(async()=>{if(lock.current)return;lock.current=true;setBusy(true);if(!api.loadMissions)setMissionError('');const balanceVersion=missionBalanceVersion.current;let collectionLoaded=false;try{const loaded=await api.load((collection,points)=>{collectionLoaded=true;updateCollection(collection,points);},points=>{if(balanceVersion===missionBalanceVersion.current)updateBalance(points);},api.loadMissions ? undefined : updateMissions,updateDrawPool,updateCatalog);collectionLoaded=true;apply(balanceVersion===missionBalanceVersion.current?loaded:{...loaded,balance:current.current.points});await refreshInstances();if(alive.current){lastSuccessfulRefreshAt.current=Date.now();setError('');}}catch{if(alive.current){if(!collectionLoaded)confirmedGarden.current=null;setError('서버 정보를 확인하지 못했어요. 새로 확인하면 이전 거래 결과도 복구해요.');}}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,refreshInstances,updateBalance,updateCatalog,updateCollection,updateDrawPool,updateMissions]);
  const refreshDaily = useCallback(async () => {
   if (!api.loadMissions) {setMissionError(''); await refresh(); return;}
   if (missionClaimLock.current) return;
@@ -379,9 +379,9 @@ function ServerProvider({children,api,appearanceStorage}:PropsWithChildren<{api:
  const operate=useCallback(async<T,>(job:()=>Promise<T>):Promise<T>=>{if(lock.current||!source.current||error)throw new Error('서버 정보를 먼저 새로 확인해주세요.');lock.current=true;setBusy(true);try{const result=await job();apply(await api.load());return result;}catch(e){if(alive.current)setError('처리 결과를 확인해주세요. 새로 확인한 뒤 다시 시도할 수 있어요.');throw e;}finally{lock.current=false;if(alive.current)setBusy(false);}},[api,apply,error]);
  const perform=useCallback(async(action:CompanionAction)=>{
   if (['background','equip','replace','equip-instance','unequip-instance'].includes(action.type)) {
-    const removing = action.type === 'unequip-instance' ||
-      (action.type === 'equip' && current.current.equipped.includes(action.designId));
-    if (!confirmedGarden.current || (!removing && (!source.current || error))) return false;
+    // The collection callback confirms garden and inventory together. Unrelated
+    // mission/catalog failures must not prevent placement or removal.
+    if (!confirmedGarden.current) return false;
     if (action.type === 'background' && action.backgroundId !== 'default' && !source.current?.backgrounds.includes(action.backgroundId)) return false;
     const next = companionReducer(current.current,action);
     if (next === current.current) return false;
