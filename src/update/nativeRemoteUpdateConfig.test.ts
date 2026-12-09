@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {application, firebaseRemoteConfig, reactNative, remoteConfigInstance, recordError} = vi.hoisted(() => {
+const {application, firebaseRemoteConfig, reactNative, remoteConfigInstance, recordError, serverCheck} = vi.hoisted(() => {
   const instance = {
     fetchAndActivate: vi.fn(),
     ensureInitialized: vi.fn(),
@@ -27,6 +27,7 @@ const {application, firebaseRemoteConfig, reactNative, remoteConfigInstance, rec
     },
     remoteConfigInstance: instance,
     recordError: vi.fn(),
+    serverCheck: vi.fn(),
   };
 });
 
@@ -44,12 +45,15 @@ vi.mock('@react-native-firebase/crashlytics', () => ({
   recordError,
 }));
 
+vi.mock('./serverUpdateConfig', () => ({loadServerUpdateRequirement: serverCheck}));
+
 import {loadNativeUpdateRequirement} from './nativeRemoteUpdateConfig';
 import {DEFAULT_REMOTE_UPDATE_VALUES} from './updateConfig';
 
 describe('loadNativeUpdateRequirement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    serverCheck.mockReset().mockResolvedValue({required: false});
     process.env.EXPO_PUBLIC_APP_ENV = 'production';
     application.nativeBuildVersion = '35';
     reactNative.Platform.OS = 'android';
@@ -63,6 +67,27 @@ describe('loadNativeUpdateRequirement', () => {
     remoteConfigInstance.getValue.mockImplementation((key: keyof typeof DEFAULT_REMOTE_UPDATE_VALUES) => ({
       asString: () => DEFAULT_REMOTE_UPDATE_VALUES[key],
     }));
+  });
+
+  it('requires the server policy before login even when Firebase is unavailable', async () => {
+    serverCheck.mockResolvedValue({required: true, title: 'server', message: 'update', storeUrl: DEFAULT_REMOTE_UPDATE_VALUES.android_store_url});
+    firebaseRemoteConfig.mockImplementationOnce(() => {throw new Error('offline');});
+    await expect(loadNativeUpdateRequirement()).resolves.toMatchObject({required: true, title: 'server'});
+    expect(serverCheck).toHaveBeenCalledWith('android', '35');
+  });
+
+  it('still enforces Firebase when the backend is unavailable', async () => {
+    serverCheck.mockRejectedValue(new Error('server offline'));
+    remoteConfigInstance.getValue.mockImplementation((key: keyof typeof DEFAULT_REMOTE_UPDATE_VALUES) => ({
+      asString: () => key === 'android_min_build' ? '36' : DEFAULT_REMOTE_UPDATE_VALUES[key],
+    }));
+    await expect(loadNativeUpdateRequirement()).resolves.toMatchObject({required: true});
+  });
+
+  it('does not request the server policy outside production', async () => {
+    process.env.EXPO_PUBLIC_APP_ENV = 'preview';
+    await loadNativeUpdateRequirement();
+    expect(serverCheck).not.toHaveBeenCalled();
   });
 
   it('reuses the default Firebase app and resolves the Android native build', async () => {
