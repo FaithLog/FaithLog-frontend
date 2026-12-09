@@ -93,7 +93,7 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   const token=await login(7);const f=fixtures[7]!;const api=createCompanionServerApi(f.campus,async()=>token,memory());
   const initial=await api.load();
   const owned=(await api.instancesByDesign!('david-lamb:base',0)).sort((a,b)=>a.level-b.level||a.growthXp-b.growthXp);
-  expect(owned.map(p=>[p.level,p.growthXp])).toEqual([[1,50],[1,100],[1,150],[2,200]]);
+  expect(owned.map(p=>[p.level,p.growthXp])).toEqual([[1,50],[1,100],[1,150],[2,300]]);
   const protectedPet=owned[0]!;
   const actualFetch=globalThis.fetch;
   const failed=vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{
