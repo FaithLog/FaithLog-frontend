@@ -23,7 +23,7 @@ vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete:
 
 
 const auth=vi.hoisted(()=>({token:''}));
-vi.mock('../api/tokenStorage',()=>({getAuthSessionGeneration:()=>1,getStoredAuthSession:async()=>({generation:1,accessToken:auth.token,refreshToken:null}),isAccessTokenOwnedByAuthSession:async()=>true,isAuthSessionRequestAllowed:()=>true,isAuthSessionGenerationCurrent:()=>true,saveTokens:vi.fn()}));
+vi.mock('../api/tokenStorage',()=>({getAuthSessionGeneration:()=>1,getStoredAuthSession:async()=>({generation:1,accessToken:auth.token,refreshToken:null}),isAccessTokenOwnedByAuthSession:async()=>true,isAuthSessionRequestAllowed:()=>true,isAuthSessionGenerationCurrent:()=>true,saveTokens:vi.fn(),startAuthSessionClear:vi.fn(()=>({cleared:false,currentGeneration:1,completion:Promise.resolve()}))}));
 import {createCompanionServerApi} from './companionServerApi';
 import {CompanionProvider, useCompanions} from './CompanionProvider';
 import {loadServerUpdateRequirement} from '../update/serverUpdateConfig';
@@ -164,12 +164,21 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   await expect(api.claim('prayer')).rejects.toMatchObject({detail:{status:409}});
   const today=s.daily.recordDate;await saveDevotionDailyCheck(token,f.campus,today,{quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false});
   await api.claim('prayer');await api.claim('prayer');s=await api.load();expect(s.balance).toBe(1120);
+  await saveDevotionDailyCheck(token,f.campus,today,{quietTimeChecked:true,prayerChecked:true,bibleReadingChecked:true});
+  await api.claim('quiet-time');await api.claim('quiet-time');
+  await api.claim('bible');await api.claim('bible');
+  s=await api.load();expect(s.balance).toBe(1270);
+  expect(s.daily.missions).toEqual(expect.arrayContaining([
+   expect.objectContaining({mission:'QUIET_TIME',points:50,status:'CLAIMED'}),
+   expect.objectContaining({mission:'PRAYER',points:50,status:'CLAIMED'}),
+   expect.objectContaining({mission:'BIBLE',points:100,status:'CLAIMED'}),
+  ]));
   expect(s.periods.missions.find(m=>m.mission==='WEEKLY_NO_PENALTY')?.points).toBe(300);
   expect(s.periods.missions.find(m=>m.mission==='WEEKLY_PRAYER_TOPIC')).toMatchObject({points:100,status:'INCOMPLETE'});
   const monday=s.periods.missions.find(m=>m.mission==='WEEKLY_SUBMISSION')!.periodStart;
   await saveWeeklyDevotion(token,f.campus,monday,{submit:true,saturdayLateMinutes:0,dailyChecks:[{recordDate:monday,quietTimeChecked:false,prayerChecked:true,bibleReadingChecked:false}]});
   const snacksBefore = (await api.gardenRewards!.load()).supplies.snacks;
-  await api.claim('submission');s=await api.load();expect(s.balance).toBe(1320);
+  await api.claim('submission');s=await api.load();expect(s.balance).toBe(1470);
   await api.claim('submission');
   expect((await api.gardenRewards!.load()).supplies.snacks).toBe(snacksBefore + 1);
   const initialQuantity=Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0);const initialHistory=s.history.length;
@@ -177,8 +186,8 @@ describe.skipIf(!baseUrl)('real develop backend + PostgreSQL + frontend HTTP ada
   vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{const url=String(input);if(!url.startsWith(baseUrl!))throw new Error('Non-QA network blocked');const response=await actualFetch(input,init);if(url.endsWith('/companions/me/draws')&&init?.method==='POST'){keys.push(new Headers(init.headers).get('Idempotency-Key')!);if(drop){drop=false;throw new TypeError('test-only lost response after commit');}}return response;});
   await expect(api.draw(1)).rejects.toBeDefined();expect(await storage.get()).not.toBeNull();
   const reloaded=createCompanionServerApi(f.campus,async()=>token,storage);s=await reloaded.load();
-  expect(s.balance).toBe(1220);expect(Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0)).toBe(initialQuantity+1);expect(s.history).toHaveLength(initialHistory+1);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);expect(await storage.get()).toBeNull();
-  const result=await reloaded.draw(10);expect(result.designIds).toHaveLength(10);s=await reloaded.load();expect(s.balance).toBe(220);expect(s.history).toHaveLength(initialHistory+2);
+  expect(s.balance).toBe(1370);expect(Object.values(s.inventory).reduce((sum,n)=>sum+(n??0),0)).toBe(initialQuantity+1);expect(s.history).toHaveLength(initialHistory+1);expect(keys).toHaveLength(2);expect(keys[0]).toBe(keys[1]);expect(await storage.get()).toBeNull();
+  const result=await reloaded.draw(10);expect(result.designIds).toHaveLength(10);s=await reloaded.load();expect(s.balance).toBe(370);expect(s.history).toHaveLength(initialHistory+2);
  },120_000);
  it('renders actual server missions, persists a claimed monthly reward after remount and isolates accounts',async()=>{
   const token=await login(1);const f=fixtures[1]!;const storage=memory();const api=createCompanionServerApi(f.campus,async()=>token,storage);
