@@ -1,0 +1,35 @@
+name: Resolve release native dependencies
+on:
+  push:
+    branches: [fix/482-native-lockfile]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.12.1
+      - name: Resolve four recommended versions without lifecycle scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund 'expo@~58.1.2' 'expo-file-system@~58.0.17' 'expo-secure-store@~58.0.4' 'react-native@0.88.2'
+      - name: Emit only public dependency manifests
+        run: |
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          for name in ('package.json','package-lock.json'):
+              encoded=base64.b64encode(Path(name).read_bytes()).decode()
+              for i in range(0,len(encoded),4096):
+                  print('MANIFEST '+name+' '+str(i//4096)+' '+encoded[i:i+4096])
+              print('MANIFEST_END '+name+' '+str(len(encoded)))
+          PY
+      - name: Install exact dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify compatibility
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo install --check
