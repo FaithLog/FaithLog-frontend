@@ -143,6 +143,43 @@ describe('server companion state ownership',()=>{
   expect(current.state.inventory).toEqual(s.inventory);
   expect(current.gardenSaving).toBe(false);
  });
+ it('places new owned animals despite a failed mission snapshot and saves both exact instances',async()=>{
+  const s=snapshot();s.garden.version=4;
+  const first='00000000-0000-4000-8000-000000000001';
+  const second='00000000-0000-4000-8000-000000000002';
+  const api=apiFor(s);
+  api.load=vi.fn(async onCollection=>{onCollection?.(s);throw new Error('missions unavailable');});
+  api.garden=vi.fn(async g=>({...g,version:g.version+1}));
+  await mount(api);
+  expect(current.serverSnapshot).toBeNull();
+  expect(current.error).not.toBe('');
+  await act(async()=>{
+   expect(await current.perform!({type:'equip-instance',designId:'david-lamb:base',instanceId:first})).toBe(true);
+   expect(await current.perform!({type:'equip-instance',designId:'david-lamb:base',instanceId:second})).toBe(true);
+   expect(await current.perform!({type:'equip-instance',designId:'david-lamb:base',instanceId:second})).toBe(false);
+  });
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenCalledWith({version:4,backgroundId:null,placements:[
+   {slot:1,designId:'david-lamb:base',instanceId:first,x:.5,y:.5},
+   {slot:2,designId:'david-lamb:base',instanceId:second,x:.5,y:.5},
+  ]});
+  expect(current.state.equipped).toHaveLength(2);
+  expect(current.state.inventory).toEqual(s.inventory);
+  expect(current.gardenSaving).toBe(false);
+ });
+ it('does not permit placement after a failed collection read until a fresh read succeeds',async()=>{
+  const s=snapshot();const api=apiFor(s);await mount(api);
+  api.load=vi.fn(async()=>{throw new Error('garden unavailable');});
+  await act(async()=>current.refresh());
+  const action={type:'equip-instance',designId:'david-lamb:base',instanceId:'00000000-0000-4000-8000-000000000001'} as const;
+  await act(async()=>{expect(await current.perform!(action)).toBe(false);});
+  expect(api.garden).not.toHaveBeenCalled();
+  api.load=vi.fn(async onCollection=>{onCollection?.(s);throw new Error('missions unavailable');});
+  await act(async()=>current.refresh());
+  await act(async()=>{expect(await current.perform!(action)).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenCalledTimes(1);
+ });
  it('requires a new garden read after a failed removal save',async()=>{
   const s=snapshot();
   const id='00000000-0000-4000-8000-000000000001';

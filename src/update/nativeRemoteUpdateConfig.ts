@@ -1,5 +1,6 @@
 import * as Application from 'expo-application';
 import {Platform} from 'react-native';
+import {loadServerUpdateRequirement} from './serverUpdateConfig';
 
 import {
   readRemoteUpdateConfig,
@@ -25,6 +26,23 @@ export async function loadNativeUpdateRequirement(
     return {required: false};
   }
 
+  const platform = Platform.OS;
+  const build = Application.nativeBuildVersion;
+  // Both policies are independent. A reachable source can require an update
+  // even when the other source is unavailable or still allows this build.
+  const [server, firebase] = await Promise.all([
+    loadServerUpdateRequirement(platform, build).catch(() => {
+      reportUpdateFailure('server');
+      return {required: false} as const;
+    }),
+    loadFirebaseUpdateRequirement(platform, build, bypassCache),
+  ]);
+  return server.required ? server : firebase;
+}
+
+async function loadFirebaseUpdateRequirement(
+  platform: 'android' | 'ios', currentBuild: string | null, bypassCache: boolean,
+): Promise<UpdateRequirement> {
   try {
     // RN Firebase resolves both TurboModules and legacy modules itself.
     // Probing NativeModules.RNFBAppModule/RNFBConfigModule skips valid new-architecture builds.
@@ -65,8 +83,8 @@ export async function loadNativeUpdateRequirement(
     const snapshot = await readRemoteUpdateConfig(reader);
 
     return resolveUpdateRequirement({
-      platform: Platform.OS,
-      currentBuild: Application.nativeBuildVersion,
+      platform,
+      currentBuild,
       snapshot,
     });
   } catch {
@@ -76,7 +94,7 @@ export async function loadNativeUpdateRequirement(
   }
 }
 
-function reportUpdateFailure(stage: 'settings' | 'initialization' | 'fetch' | 'sdk') {
+function reportUpdateFailure(stage: 'settings' | 'initialization' | 'fetch' | 'sdk' | 'server') {
   // Only a fixed stage is recorded; do not send native error messages or config values.
   void (async () => {
     try {
