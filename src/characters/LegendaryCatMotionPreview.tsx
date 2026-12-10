@@ -46,15 +46,15 @@ export function LegendaryCatMotionPreview() {
   }
 
   return <View style={s.card}>
-    <Text style={s.name}>전설 고양이 미리보기</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel="전설 고양이 터치 반응 보기"
+    <Text style={s.name}>이로이 미리보기</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="이로이 터치 반응 보기"
       onPress={reactToTap} style={{alignSelf: 'center', width: size, height: size, overflow: 'hidden'}}>
       <LegendaryCatSprite motion={motion} frame={frame} size={size} />
     </Pressable>
     <Text style={s.caption}>고양이를 누를 때마다 다른 반응을 볼 수 있어요.</Text>
     <View style={s.row}>
       {basics.map(([key, label]) => <Pressable key={key} accessibilityRole="button"
-        accessibilityLabel={`전설 고양이 ${label} 모션 보기`}
+        accessibilityLabel={`이로이 ${label} 모션 보기`}
         onPress={() => setPlayback({motion: key, frame: reduceMotion ? 1 : 0})} style={{padding: 12}}>
         <Text style={s.name}>{label}</Text>
       </Pressable>)}

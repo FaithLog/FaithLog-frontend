@@ -169,7 +169,7 @@ describe('companion page flows', () => {
     expect(cards()).toHaveLength(1);
     await press('레전더리 필터');
     expect(cards()).toHaveLength(1);
-    expect(cards()[0]?.props.accessibilityLabel).toContain('전설 고양이');
+    expect(cards()[0]?.props.accessibilityLabel).toContain('이로이');
     await press('동물 검색과 등급 필터 초기화');
     expect(cards()).toHaveLength(8);
     await press('동물 보유 많은 순 정렬');

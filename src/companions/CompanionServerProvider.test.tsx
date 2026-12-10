@@ -24,6 +24,7 @@ vi.mock('./CompanionDrawScene', () => ({CompanionDrawScene: (props: {onComplete:
 
 import {CompanionProvider,isCompanionPreviewEnabled,useCompanions} from './CompanionProvider';
 import {CompanionManagePage} from './CompanionManagePage';
+import {CompanionMissionsPage} from './CompanionMissionsPage';
 import type {CompanionServerApi,ServerSnapshot,CompanionInstance} from './companionServerContract';
 import {BIBLE_FRIEND_DESIGN_CATALOG} from '../characters/bibleFriendDesignCatalog';
 (globalThis as typeof globalThis&{IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
@@ -35,6 +36,40 @@ async function mount(api:CompanionServerApi,key='account'){await act(async()=>{t
 beforeEach(()=>vi.useFakeTimers());
 afterEach(async()=>{if(tree)await act(async()=>tree!.unmount());tree=undefined;vi.useRealTimers();vi.restoreAllMocks();});
 describe('server companion state ownership',()=>{
+ it('shows previous-week mission dates, opens that week and credits confirmed rewards once',async()=>{
+  const s=snapshot();
+  const period={periodStart:'2026-11-30',periodEnd:'2026-12-06',availableAt:'2026-12-06T15:00:00Z',expiresAt:'2026-12-13T15:00:00Z'};
+  s.periods.missions=[
+   {...period,mission:'WEEKLY_SUBMISSION',points:200,status:'INCOMPLETE'},
+   {...period,mission:'WEEKLY_NO_PENALTY',points:300,status:'INCOMPLETE'},
+  ];
+  const api=apiFor(s);
+  const activity=vi.fn();
+  api.claim=vi.fn(async id=>{
+   const code=id==='submission'?'WEEKLY_SUBMISSION':'WEEKLY_NO_PENALTY';
+   const item=s.periods.missions.find(m=>m.mission===code)!;
+   if(item.status==='INCOMPLETE')throw new Error('not ready');
+   if(item.status==='READY'){s.balance+=item.points;s.periods={...s.periods,balance:s.balance,missions:s.periods.missions.map(m=>m.mission===code?{...m,status:'CLAIMED'}:m)};}
+   return {balance:s.balance,periods:s.periods};
+  });
+  await act(async()=>{tree=create(<CompanionProvider api={api}><Probe/><CompanionMissionsPage onActivity={activity}/></CompanionProvider>);});
+  const button=(label:string)=>tree!.root.findAllByType('Button' as React.ElementType).find(n=>n.props.accessibilityLabel===label)!;
+  await act(async()=>button('주간 미션 보기').props.onPress());
+  expect(JSON.stringify(tree!.toJSON())).toContain('2026-11-30');
+  await act(async()=>button('전주 경건 체크 제출 하러 가기').props.onPress());
+  expect(activity).toHaveBeenCalledWith('devotion','2026-11-30');
+  expect(button('전주 벌금 없음 보상 받기').props.disabled).toBe(true);
+  s.periods={...s.periods,missions:s.periods.missions.map(m=>({...m,status:'READY'}))};
+  await act(async()=>current.refresh());
+  await act(async()=>button('완료한 미션 보상 모두 받기').props.onPress());
+  expect(current.state.points).toBe(1500);
+  expect(button('전주 경건 체크 제출 수령 완료').props.disabled).toBe(true);
+  expect(button('전주 벌금 없음 수령 완료').props.disabled).toBe(true);
+  expect(api.claim).toHaveBeenCalledTimes(2);
+  await act(async()=>current.refresh());
+  expect(current.state.points).toBe(1500);
+  expect(button('완료한 미션 보상 모두 받기').props.disabled).toBe(true);
+ });
  it('uses wallet balance without adding campus reward totals or demo inventory',async()=>{await mount(apiFor(snapshot(7)));expect(current.state.points).toBe(7);expect(current.state.inventory).toEqual({'david-lamb:base':2});expect(current.state.equipped).toEqual([]);expect(current.state.backgroundId).toBe('default');});
  it('never credits a failed reward locally and recovers only from a fresh server snapshot',async()=>{const s=snapshot(7);const api=apiFor(s);api.claim=vi.fn(async()=>{throw new Error('offline');});await mount(api);await act(async()=>{expect(await current.perform!({type:'claim',missionId:'prayer',periodKey:'server',status:'ready'})).toBe(false);});expect(current.state.points).toBe(7);expect(current.daily.error).not.toBe('');s.balance=37;await act(async()=>current.refresh());expect(current.state.points).toBe(37);expect(current.daily.error).toBe('');});
  it('applies selections immediately and batches changes after the last tap without reloading', async()=>{
@@ -79,6 +114,89 @@ describe('server companion state ownership',()=>{
   expect(current.gardenSaving).toBe(false);
   await act(async()=>current.refresh());
   expect(current.error).toBe('');
+ });
+ it('unequips exact duplicate instances even when an unrelated snapshot request fails', async()=>{
+  const s=snapshot();
+  const first='00000000-0000-4000-8000-000000000001';
+  const second='00000000-0000-4000-8000-000000000002';
+  s.garden={version:4,backgroundId:null,placements:[
+   {slot:1,designId:'david-lamb:base',instanceId:first,x:0.5,y:0.5},
+   {slot:2,designId:'david-lamb:base',instanceId:second,x:0.5,y:0.5},
+  ]};
+  const api=apiFor(s);
+  api.load=vi.fn(async onCollection=>{onCollection?.(s);throw new Error('catalog unavailable');});
+  api.garden=vi.fn(async g=>({...g,version:g.version+1}));
+  await mount(api);
+  expect(current.serverSnapshot).toBeNull();
+  expect(current.error).not.toBe('');
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:first})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenCalledWith({version:4,backgroundId:null,placements:[
+   {slot:1,designId:'david-lamb:base',instanceId:second,x:0.5,y:0.5},
+  ]});
+  expect(current.state.equipped).toEqual(['david-lamb:base']);
+  expect(current.state.inventory).toEqual(s.inventory);
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:second})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenLastCalledWith({version:5,backgroundId:null,placements:[]});
+  expect(current.state.equipped).toEqual([]);
+  expect(current.state.inventory).toEqual(s.inventory);
+  expect(current.gardenSaving).toBe(false);
+ });
+ it('places new owned animals despite a failed mission snapshot and saves both exact instances',async()=>{
+  const s=snapshot();s.garden.version=4;
+  const first='00000000-0000-4000-8000-000000000001';
+  const second='00000000-0000-4000-8000-000000000002';
+  const api=apiFor(s);
+  api.load=vi.fn(async onCollection=>{onCollection?.(s);throw new Error('missions unavailable');});
+  api.garden=vi.fn(async g=>({...g,version:g.version+1}));
+  await mount(api);
+  expect(current.serverSnapshot).toBeNull();
+  expect(current.error).not.toBe('');
+  await act(async()=>{
+   expect(await current.perform!({type:'equip-instance',designId:'david-lamb:base',instanceId:first})).toBe(true);
+   expect(await current.perform!({type:'equip-instance',designId:'david-lamb:base',instanceId:second})).toBe(true);
+   expect(await current.perform!({type:'equip-instance',designId:'david-lamb:base',instanceId:second})).toBe(false);
+  });
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenCalledWith({version:4,backgroundId:null,placements:[
+   {slot:1,designId:'david-lamb:base',instanceId:first,x:.5,y:.5},
+   {slot:2,designId:'david-lamb:base',instanceId:second,x:.5,y:.5},
+  ]});
+  expect(current.state.equipped).toHaveLength(2);
+  expect(current.state.inventory).toEqual(s.inventory);
+  expect(current.gardenSaving).toBe(false);
+ });
+ it('does not permit placement after a failed collection read until a fresh read succeeds',async()=>{
+  const s=snapshot();const api=apiFor(s);await mount(api);
+  api.load=vi.fn(async()=>{throw new Error('garden unavailable');});
+  await act(async()=>current.refresh());
+  const action={type:'equip-instance',designId:'david-lamb:base',instanceId:'00000000-0000-4000-8000-000000000001'} as const;
+  await act(async()=>{expect(await current.perform!(action)).toBe(false);});
+  expect(api.garden).not.toHaveBeenCalled();
+  api.load=vi.fn(async onCollection=>{onCollection?.(s);throw new Error('missions unavailable');});
+  await act(async()=>current.refresh());
+  await act(async()=>{expect(await current.perform!(action)).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(api.garden).toHaveBeenCalledTimes(1);
+ });
+ it('requires a new garden read after a failed removal save',async()=>{
+  const s=snapshot();
+  const id='00000000-0000-4000-8000-000000000001';
+  s.garden={version:3,backgroundId:null,placements:[{slot:1,designId:'david-lamb:base',instanceId:id,x:0.5,y:0.5}]};
+  const api=apiFor(s);
+  api.garden=vi.fn(async()=>{throw new Error('offline');});
+  await mount(api);
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:id})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(current.state.equipped).toEqual(['david-lamb:base']);
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:id})).toBe(false);});
+  expect(api.garden).toHaveBeenCalledTimes(1);
+  await act(async()=>current.refresh());
+  api.garden=vi.fn(async g=>({...g,version:g.version+1}));
+  await act(async()=>{expect(await current.perform!({type:'unequip-instance',instanceId:id})).toBe(true);});
+  await act(async()=>{vi.advanceTimersByTime(700);});
+  expect(current.state.equipped).toEqual([]);
  });
  it('applies a confirmed mission response without reloading garden, catalog or inventory',async()=>{
   const s=snapshot(7);const api=apiFor(s);await mount(api);
@@ -225,8 +343,8 @@ describe('individual companion concurrent request safety',()=>{
  });
 });
 
-describe('sale availability cannot mislead owners of grown or placed pets',()=>{
- it('disables selling when all duplicates are protected by the backend',async()=>{
+describe('sale availability respects protected copies and separate shard eligibility',()=>{
+ it('disables selling when all duplicates are deployed or otherwise protected',async()=>{
   const api=apiFor(snapshot());
   api.saleAvailability=vi.fn(async()=>({
    designId:'david-lamb:base' as const,ownedQuantity:2,sellableQuantity:0,
@@ -248,8 +366,10 @@ describe('sale availability cannot mislead owners of grown or placed pets',()=>{
  it('uses server sellable count instead of raw inventory minus one',async()=>{
   const s=snapshot();s.inventory={'david-lamb:base':3};
   const api=apiFor(s);
+  api.growthShards=vi.fn(async()=>10);
+  api.exchangeShard=vi.fn();
   api.saleAvailability=vi.fn(async()=>({
-   designId:'david-lamb:base' as const,ownedQuantity:3,sellableQuantity:1,
+   designId:'david-lamb:base' as const,ownedQuantity:3,sellableQuantity:1,shardExchangeableQuantity:0,
   }));
   await act(async()=>{
    tree=create(<CompanionProvider api={api}><CompanionManagePage/></CompanionProvider>);
@@ -261,6 +381,7 @@ describe('sale availability cannot mislead owners of grown or placed pets',()=>{
   const byLabel=(label:string)=>tree!.root.findAllByType('Button' as React.ElementType)
    .find(item=>item.props.accessibilityLabel===label);
   expect(byLabel('중복 동물 판매 확인')?.props.disabled).not.toBe(true);
+  expect(byLabel('중복 동물 성장 조각 교환')?.props.disabled).toBe(true);
   expect(byLabel('판매 수량 늘리기')?.props.disabled).toBe(true);
   await act(async()=>byLabel('판매 가능한 중복 모두 선택')?.props.onPress());
   expect(tree!.root.findAllByType('Text' as React.ElementType)
