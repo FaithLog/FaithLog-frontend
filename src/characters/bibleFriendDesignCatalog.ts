@@ -61,7 +61,7 @@ export const BIBLE_FRIEND_DESIGN_CATALOG: readonly BibleFriendDesign[] =
     weight: style.weight * 9899,
     animationReady: true,
   }))),
-    {id: LEGENDARY_CAT_ID, friendId: 'legendary-cat', styleId: 'unique', name: '전설 고양이', rarity: 'LEGENDARY', weight: 1300000, animationReady: true},
+    {id: LEGENDARY_CAT_ID, friendId: 'legendary-cat', styleId: 'unique', name: '이로이', rarity: 'LEGENDARY', weight: 1300000, animationReady: true},
     {id: 'winter-reindeer:unique', friendId: 'winter-reindeer', styleId: 'unique', name: '성탄 종소리 순록', rarity: 'LEGENDARY', weight: 0, animationReady: true},
     {id: 'winter-owl:unique', friendId: 'winter-owl', styleId: 'unique', name: '베들레헴 별 올빼미', rarity: 'LEGENDARY', weight: 0, animationReady: true},
     {id: 'jesus:miracle', friendId: 'jesus', styleId: 'miracle', name: '예수님', rarity: 'MIRACLE', weight: 13000, animationReady: true}];
