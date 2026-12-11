@@ -49,7 +49,7 @@ jobs:
           repository: FaithLog/FaithLog-backend
           ref: 25b404936869f33dc053c522c75f0251d95a96bd
           path: backend-qa
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22.13.1
           cache: npm
